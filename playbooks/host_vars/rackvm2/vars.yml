@@ -62,7 +62,7 @@ docker_daemon_options:
 # reaches the 4via6 hosts behind mertins-raspi1.
 tailscale_host_args: --accept-routes --advertise-routes=fd7a:115c:a1e0:b1a:0:1:c0a8:10a/128 # unas-pro
 
-tcp_forward_state: absent # present turns the ControlByWeb test forwards back on
+tcp_forward_state: absent
 
 # The dev Control4 controller reaches the ControlByWeb module behind
 # mertins-raspi1, and the module's pushes reach the controller.
