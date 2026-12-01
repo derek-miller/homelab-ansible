@@ -1742,6 +1742,56 @@ data:
                 summary: '{{ $labels.process }} on {{ $labels.host }} is not running'
               isPaused: false
         - orgId: 1
+          name: tailnet
+          folder: Alerting
+          interval: 1m
+          rules:
+            - uid: tailnet-connection-rejected
+              title: Tailnet Connection Rejected
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 300
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:5m tag.appname:tailscaled ("rejected due to acl" OR "no rules matched" OR "no associated peer node") | extract_regexp "(?P<src>[^ ({]+):[0-9]+ =?> (?P<dst>[^ )}]+)" | rename tag.host as host | stats by (host, src, dst) count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 300
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 0
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: Tailscale on {{ $labels.host }} logged a connection from {{ $labels.src }} to {{ $labels.dst }} that the tailnet access policy refused, or a 4via6 address no device may reach. If the connection is needed, allow it in the policy file in the Tailscale admin console; the Machines page maps tailnet addresses to devices.
+                summary: 'Tailnet blocked {{ $labels.src }} to {{ $labels.dst }} ({{ $labels.host }})'
+              isPaused: false
+        - orgId: 1
           name: thermal
           folder: Alerting
           interval: 1m
