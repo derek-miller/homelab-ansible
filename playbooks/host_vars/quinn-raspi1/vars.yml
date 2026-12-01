@@ -110,7 +110,8 @@ sudoers:
   - user: pi
     passwordless: true
 
-tailscale_host_args: --accept-routes
+# 4via6 site 5: the Control4 controller
+tailscale_host_args: --accept-routes --advertise-routes=fd7a:115c:a1e0:b1a:0:5:c0a8:189/128
 
 raspberry_pi_wifi_country: US
 raspberry_pi_video_group_users:
