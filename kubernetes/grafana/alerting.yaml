@@ -560,6 +560,51 @@ data:
                 description: '"{{ $labels.signature }}" in {{ $labels.version }} has reached {{ $values.A.Value }} controllers within 6 hours'
                 summary: '{{ $labels.driver }} error on {{ $values.A.Value }} controllers in 6 hours'
               isPaused: false
+            - uid: c4-new-device-report
+              title: New Device Report
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: bg30eewutkydcd
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    rawSql: SELECT report, MAX(driver) AS driver, MAX(version) AS version, MAX(kind) AS kind, MAX(mac) AS mac, MAX(parts) AS parts, CAST(COUNT(*) AS DOUBLE) AS value FROM device_report WHERE time >= now() - interval '15 minutes' GROUP BY report
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 0
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 0s
+              annotations:
+                description: 'Send Device Report ({{ $labels.kind }}) from {{ $labels.driver }} {{ $labels.version }} on controller {{ $labels.mac }}, in {{ $labels.parts }} part(s). Read it in driver_logs: `SELECT text FROM device_report WHERE report = ''{{ $labels.report }}'' ORDER BY CAST(part AS INT)`'
+                summary: New {{ $labels.driver }} device report {{ $labels.report }}
+              labels:
+                severity: info
+              isPaused: false
         - orgId: 1
           name: cpu
           folder: Alerting
@@ -1859,7 +1904,7 @@ data:
                 message: '{{ template "discord_pretty.message" . }}'
                 use_discord_username: false
               disableResolveMessage: false
-        # New Driver Error alerts end by leaving their 15-minute window, not by anything being fixed.
+        # New Driver Error and New Device Report alerts end by leaving their 15-minute window, not by anything being fixed.
         - orgId: 1
           name: Discord (no resolve)
           receivers:
@@ -1880,7 +1925,7 @@ data:
           group_wait: 30s
           group_interval: 5m
           repeat_interval: 4h
-          # discord_pretty.message details only an alert group's first alert, so each driver error is a group of its own.
+          # discord_pretty.message details only an alert group's first alert, so each driver error and device report is a group of its own.
           routes:
             - receiver: Discord (no resolve)
               object_matchers:
@@ -1890,6 +1935,13 @@ data:
                 - alertname
                 - driver
                 - signature
+            - receiver: Discord (no resolve)
+              object_matchers:
+                - ['alertname', '=', 'New Device Report']
+              group_by:
+                - grafana_folder
+                - alertname
+                - report
             - receiver: Discord
               object_matchers:
                 - ['alertname', '=', 'Driver Error Spike']
