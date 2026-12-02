@@ -32,3 +32,14 @@
     name: socat
     state: absent
     purge: yes
+
+# socat exits non-zero on SIGTERM, so stopped forwards stay listed as failed.
+- name: find failed forward units
+  command: systemctl list-units 'tcp-forward-*' --state=failed --no-legend --plain
+  register: _tcp_forward_failed
+  changed_when: false
+  check_mode: false
+
+- name: clear the failed forward units
+  command: systemctl reset-failed 'tcp-forward-*'
+  when: _tcp_forward_failed.stdout | trim | length > 0
