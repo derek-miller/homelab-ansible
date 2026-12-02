@@ -44,6 +44,20 @@
   systemd:
     daemon_reload: yes
 
+- name: find the failed {{ smb_mount_service_name }} units
+  command: >-
+    systemctl list-units --all --state=failed --no-legend --plain
+    {{ smb_mount_service_name }}.automount {{ smb_mount_service_name }}.mount
+  register: _smb_failed
+  changed_when: false
+  check_mode: false
+
+- name: clear the failed {{ smb_mount_service_name }} units
+  command: >-
+    systemctl reset-failed
+    {{ _smb_failed.stdout_lines | map('split') | map('first') | join(' ') }}
+  when: _smb_failed.stdout | trim | length > 0
+
 # rmdir, never a recursive delete: a share still mounted here, by hand or by
 # a unit already gone, would have its NAS contents removed.
 - name: remove the emptied {{ smb_mount_path }}
