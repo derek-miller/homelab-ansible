@@ -22,3 +22,7 @@
   systemd:
     daemon_reload: yes
   when: _grafana_check_files is changed
+
+- name: clear the failed grafana-check units
+  command: systemctl reset-failed 'grafana-check.*'
+  changed_when: false
