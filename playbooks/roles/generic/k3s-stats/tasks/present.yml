@@ -16,6 +16,11 @@
     - name: read telegraf's token
       command: k3s kubectl -n kube-system get secret telegraf-token -o 'jsonpath={.data.token}'
       delegate_to: "{{ k3s_server_host }}"
+      # A server left out by --limit has none of the facts ansible/setup/connection sets.
+      vars:
+        ansible_ssh_user: "{{ hostvars[inventory_hostname].ansible_ssh_user }}"
+        ansible_ssh_private_key_file: "{{ hostvars[inventory_hostname].ansible_ssh_private_key_file }}"
+        ansible_become: "{{ hostvars[inventory_hostname].ansible_become }}"
       register: _k3s_stats_token
       until: _k3s_stats_token.stdout | length > 0
       retries: 12
