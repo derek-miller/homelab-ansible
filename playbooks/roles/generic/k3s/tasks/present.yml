@@ -78,6 +78,10 @@
 - name: read the k3s release installed on the server
   command: /usr/local/bin/k3s --version
   delegate_to: "{{ k3s_server_host }}"
+  vars:
+    ansible_ssh_user: "{{ hostvars[inventory_hostname].ansible_ssh_user }}"
+    ansible_ssh_private_key_file: "{{ hostvars[inventory_hostname].ansible_ssh_private_key_file }}"
+    ansible_become: "{{ hostvars[inventory_hostname].ansible_become }}"
   register: _k3s_server_installed
   changed_when: false
   failed_when: false
@@ -87,7 +91,7 @@
 - name: check the server runs k3s
   assert:
     that: _k3s_release | length > 0
-    fail_msg: Install the k3s server before its agents, and include it in the run when adding one.
+    fail_msg: Install the k3s server before its agents.
     quiet: yes
   when: not ansible_check_mode
 
