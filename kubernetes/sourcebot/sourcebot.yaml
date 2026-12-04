@@ -1,7 +1,7 @@
 ---
 # Sourcebot code search: the web app and indexer, its config, and the driver sources the
-# control4-driver-scraper CronJob writes. Its keys, routes and API-key header rename are in
-# sourcebot.vault.yaml.
+# control4-driver-scraper CronJob and control4-driver-dump write. Its keys, routes and
+# API-key header rename are in sourcebot.vault.yaml.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
