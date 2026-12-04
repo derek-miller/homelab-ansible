@@ -157,11 +157,10 @@ spec:
             - /sources
             - --source
             - manual
+            - --dump-dir
+            - /dump
             - --watch
             - "15"
-          env:
-            - name: C4_DUMP_DIR
-              value: /dump
           volumeMounts:
             - name: drivers
               mountPath: /drivers/manual
