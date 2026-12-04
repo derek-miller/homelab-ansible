@@ -1,0 +1,219 @@
+---
+# Drivers dropped into Public/C4Z Dump on the NAS: the ingest container decrypts each into
+# the manual driver sources within seconds and deletes it from the dump, and the index
+# container has sourcebot index it at once. The NAS share is in control4-driver-dump.vault.yaml.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: public
+  namespace: sourcebot
+  annotations:
+    # The NAS's Public share, which k8up would otherwise copy whole into the backups.
+    k8up.io/backup: "false"
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: sourcebot-public
+  resources:
+    requests:
+      storage: 1Ti
+---
+# Sourcebot otherwise finds a new driver at its daily connection resync and an updated one at
+# its 6-hourly reindex. This queues the same jobs its web app's sync and reindex buttons do.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: control4-driver-dump
+  namespace: sourcebot
+data:
+  index.mjs: |
+    import { execFile } from "node:child_process";
+    import { readdir } from "node:fs/promises";
+    import { setTimeout as sleep } from "node:timers/promises";
+    import { promisify } from "node:util";
+    import db from "@sourcebot/db";
+    import {
+      BullMQClient,
+      CONNECTION_QUEUE,
+      JOB_PRIORITIES,
+      REPO_INDEX_QUEUE,
+      createRedisClient,
+    } from "@sourcebot/shared";
+
+    const ROOT = "/repos/manual";
+    const CONNECTION = "manual-driver-repos";
+    const POLL_MS = 10_000;
+
+    const git = promisify(execFile);
+    const prisma = new db.PrismaClient();
+    const queue = new BullMQClient(createRedisClient());
+
+    process.on("SIGTERM", () => process.exit(0));
+
+    const heads = async () => {
+      const found = new Map();
+      for (const name of await readdir(ROOT)) {
+        try {
+          const { stdout } = await git("git", ["-C", `${ROOT}/${name}`, "rev-parse", "HEAD"]);
+          found.set(name, stdout.trim());
+        } catch {
+          // Not a repository, or one the scraper has not committed to yet.
+        }
+      }
+      return found;
+    };
+
+    const syncConnection = async () => {
+      const connection = await prisma.connection.findFirst({ where: { name: CONNECTION }, select: { id: true } });
+      if (!connection) {
+        throw new Error(`sourcebot has no connection named ${CONNECTION}`);
+      }
+      await queue.enqueue(CONNECTION_QUEUE, { connectionId: connection.id }, { priority: JOB_PRIORITIES.INTERACTIVE });
+      console.log(`Queued a sync of ${CONNECTION}`);
+    };
+
+    // False when sourcebot does not know the repository yet, which a connection sync then finds and indexes.
+    const reindex = async (name) => {
+      const repo = await prisma.repo.findFirst({ where: { cloneUrl: `file://${ROOT}/${name}` }, select: { id: true } });
+      if (!repo) {
+        return false;
+      }
+      await queue.enqueue(REPO_INDEX_QUEUE, { repoId: repo.id }, { priority: JOB_PRIORITIES.INTERACTIVE });
+      console.log(`Queued a reindex of ${name}`);
+      return true;
+    };
+
+    let known;
+    // The first pass syncs anyway, to catch drivers added while this container was down.
+    let syncPending = true;
+    const reindexPending = new Set();
+
+    for (;;) {
+      try {
+        const current = await heads();
+        if (known) {
+          for (const [name, head] of current) {
+            if (!known.has(name)) {
+              syncPending = true;
+            } else if (known.get(name) !== head) {
+              reindexPending.add(name);
+            }
+          }
+          for (const name of known.keys()) {
+            if (!current.has(name)) {
+              syncPending = true;
+            }
+          }
+        }
+        known = current;
+        for (const name of [...reindexPending]) {
+          if (!(await reindex(name))) {
+            syncPending = true;
+          }
+          reindexPending.delete(name);
+        }
+        if (syncPending) {
+          await syncConnection();
+          syncPending = false;
+        }
+      } catch (error) {
+        console.error(`Will try again: ${error}`);
+      }
+      await sleep(POLL_MS);
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control4-driver-dump
+  namespace: sourcebot
+  annotations:
+    configmap.reloader.stakater.com/reload: control4-driver-dump
+spec:
+  replicas: 1
+  # Two at once would ingest the same dropped file.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: control4-driver-dump
+  template:
+    metadata:
+      labels:
+        app: control4-driver-dump
+    spec:
+      nodeSelector:
+        homelab.local/sourcebot: "true"
+      # SIGTERM lets the ingest finish the driver it is on.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: ingest
+          image: registry.homelab.local/control4-driver-scraper
+          args:
+            - --drivers-dir
+            - /drivers
+            - --sources-dir
+            - /sources
+            - --source
+            - manual
+            - --dump-dir
+            - /dump
+            - --watch
+            - "15"
+          volumeMounts:
+            - name: drivers
+              mountPath: /drivers/manual
+              subPath: manual
+            - name: source
+              mountPath: /sources/manual
+              subPath: manual
+            - name: public
+              mountPath: /dump
+              subPath: C4Z Dump
+        - name: index
+          image: registry.homelab.local/sourcebot
+          # Under /app, so that its imports resolve to sourcebot's own packages.
+          command:
+            - node
+            - /app/control4-driver-dump/index.mjs
+          env:
+            # Sourcebot's settings module otherwise demands the web app's whole configuration.
+            - name: SKIP_ENV_VALIDATION
+              value: "1"
+            - name: REDIS_URL
+              value: redis://redis:6379
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sourcebot
+                  key: DATABASE_URL
+            # git refuses repositories another user owns.
+            - name: GIT_CONFIG_COUNT
+              value: "1"
+            - name: GIT_CONFIG_KEY_0
+              value: safe.directory
+            - name: GIT_CONFIG_VALUE_0
+              value: "*"
+          volumeMounts:
+            - name: script
+              mountPath: /app/control4-driver-dump
+              readOnly: true
+            # The path sourcebot knows each manual driver repository by.
+            - name: source
+              mountPath: /repos/manual
+              subPath: manual
+              readOnly: true
+      volumes:
+        - name: drivers
+          persistentVolumeClaim:
+            claimName: drivers
+        - name: source
+          persistentVolumeClaim:
+            claimName: source
+        - name: public
+          persistentVolumeClaim:
+            claimName: public
+        - name: script
+          configMap:
+            name: control4-driver-dump
