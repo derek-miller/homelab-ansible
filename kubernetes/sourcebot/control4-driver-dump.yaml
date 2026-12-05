@@ -149,7 +149,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: ingest
-          image: registry.homelab.local/control4-driver-scraper
+          image: registry.homelab.local/driver-scraper
           args:
             - --drivers-dir
             - /drivers

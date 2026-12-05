@@ -61,10 +61,10 @@ available_docker_images:
   homebridge-cert:
     dockerfile: homebridge-cert/Dockerfile
     image_name: homebridge-cert
-  control4-driver-scraper:
-    repo: git@github.com:derek-miller/control4-driver-scraper.git
+  driver-scraper:
+    repo: "{{ docker_build_images_driver_scraper_repo }}"
     version: master
     # Read-only deploy key registered on the private GitHub repo.
-    ssh_key: vault/control4-driver-scraper-id_ed25519
-    image_name: control4-driver-scraper
+    ssh_key: vault/driver-scraper-id_ed25519
+    image_name: driver-scraper
     hide_build_log: true
