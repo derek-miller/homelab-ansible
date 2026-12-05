@@ -813,9 +813,9 @@ pycparser==3.11 \
     --hash=sha256:51d5a8ba2be0bbe440b99d2112604c95bbbc3c2748a64260186c541e1729cd80 \
     --hash=sha256:d875f09c3507d00e1aba0eecc6dcadc1352f30fff09dc6bff2f1c2935e97c2bc
     # via cffi
-python-kasa==0.12.0 \
-    --hash=sha256:92b0cd9eafc89a07a31e5652dd494a2eed0477fc1b0e517ba1b1a045d2cf3643 \
-    --hash=sha256:e18adb340f359750bc5e798aa1856cdc1a28bc9307d510ad6556998545f40bbd
+python-kasa==0.13.0 \
+    --hash=sha256:26d97e6ff2491ff299a19064155729c21949169ce0487d77c8b5d7965de4d92a \
+    --hash=sha256:d34586842ccd82b90ec88539027f8e42c0c1a04c51b811d8493298af4385c2e1
     # via -r requirements.in
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
