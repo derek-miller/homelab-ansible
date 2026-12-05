@@ -208,6 +208,10 @@ spec:
               value: safe.directory
             - name: GIT_CONFIG_VALUE_0
               value: "*"
+            # Zoekt leaves out the text of a file with over 20,000 distinct trigrams, which
+            # a large driver bundle passes.
+            - name: ALWAYS_INDEX_FILE_PATTERNS
+              value: "**/*.lua"
           envFrom:
             - secretRef:
                 name: sourcebot
