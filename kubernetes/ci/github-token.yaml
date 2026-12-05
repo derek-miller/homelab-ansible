@@ -33,11 +33,10 @@ spec:
                 - python
                 - -c
                 - |
-                  import datetime, os, sys, urllib.request
+                  import datetime, sys, urllib.request
                   token = open("/token/github_token").read().strip()
-                  repository = os.environ["REPOSITORY_URL"].removeprefix("https://github.com/")
                   request = urllib.request.Request(
-                      f"https://api.github.com/repos/{repository}/actions/runners?per_page=1",
+                      "https://api.github.com/repos/finitelabs/control4-zigbee3/actions/runners?per_page=1",
                       headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"},
                   )
                   with urllib.request.urlopen(request, timeout=30) as response:
@@ -46,12 +45,6 @@ spec:
                       expires = datetime.datetime.strptime(expiry.replace(" UTC", " +0000"), "%Y-%m-%d %H:%M:%S %z")
                       if expires - datetime.datetime.now(datetime.timezone.utc) < datetime.timedelta(days=14):
                           sys.exit(f"the runners' token expires {expiry}")
-              env:
-                - name: REPOSITORY_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: rack-repository
-                      key: url
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:

@@ -49,7 +49,7 @@ process_stats_processes:
   - name: openclaw
     pattern: openclaw/dist/index.js gateway
 
-# The versions repos the bot works on pin in .node-version.
+# The versions repos the bot works on pin in .node-version (control4-zigbee3).
 nodenv_versions:
   - 24.21.0
 
