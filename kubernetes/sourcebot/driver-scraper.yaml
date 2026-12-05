@@ -1,5 +1,5 @@
 ---
-# Refreshes the Control4 driver sources sourcebot indexes (github.com/derek-miller/control4-driver-scraper).
+# Refreshes the Control4 driver sources sourcebot indexes.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -19,7 +19,7 @@ spec:
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: control4-driver-scraper
+  name: driver-scraper
   namespace: sourcebot
 spec:
   schedule: "15 5 * * *"
@@ -34,14 +34,14 @@ spec:
       template:
         metadata:
           labels:
-            app: control4-driver-scraper
+            app: driver-scraper
         spec:
           restartPolicy: OnFailure
           nodeSelector:
             homelab.local/sourcebot: "true"
           containers:
-            - name: control4-driver-scraper
-              image: registry.homelab.local/control4-driver-scraper
+            - name: driver-scraper
+              image: registry.homelab.local/driver-scraper
               args:
                 - --drivers-dir
                 - /drivers

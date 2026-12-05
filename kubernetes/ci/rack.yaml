@@ -1,5 +1,5 @@
 ---
-# The runners finitelabs/control4-zigbee3 asks for with `runs-on: rack`; the token is in rack.vault.yaml.
+# The runners a repository asks for with `runs-on: rack`; its URL and the token are in rack.vault.yaml.
 # The chart's minor must match the controller's in kubernetes/platform/arc/.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
@@ -25,8 +25,12 @@ spec:
   chartRef:
     kind: OCIRepository
     name: gha-runner-scale-set
+  valuesFrom:
+    - kind: Secret
+      name: rack-repository
+      valuesKey: url
+      targetPath: githubConfigUrl
   values:
-    githubConfigUrl: https://github.com/finitelabs/control4-zigbee3
     githubConfigSecret: rack-github
     runnerScaleSetName: rack
     minRunners: 0
@@ -59,7 +63,7 @@ spec:
               allowPrivilegeEscalation: false
               capabilities:
                 drop: ["ALL"]
-            # A job sizes its workers by the CPU limit, and the catalogue's 4 peak near 7 GiB.
+            # A job sizes its workers by the CPU limit, and the heaviest job's 4 peak near 7 GiB.
             resources:
               requests:
                 cpu: "1"

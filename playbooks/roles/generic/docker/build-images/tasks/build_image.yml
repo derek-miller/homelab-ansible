@@ -33,7 +33,8 @@
       check_mode: no
 
     # Without a connect timeout, an unreachable GitHub address hangs each try
-    # for over two minutes.
+    # for over two minutes. A repository behind a deploy key is private, so the
+    # log leaves its URL out.
     - name: Find the {{ image_name }} source commit
       git:
         repo: "{{ image_config.repo }}"
@@ -45,6 +46,7 @@
         ssh_opts: -o ConnectTimeout=15
         accept_hostkey: yes
       register: _source_commit
+      no_log: "{{ image_config.ssh_key is defined }}"
       until: _source_commit is succeeded
       retries: 2
       delay: 10
@@ -103,6 +105,7 @@
         ssh_opts: -o ConnectTimeout=15
         accept_hostkey: yes
       register: _clone
+      no_log: "{{ image_config.ssh_key is defined }}"
       until: _clone is succeeded
       retries: 2
       delay: 10

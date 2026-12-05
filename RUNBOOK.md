@@ -441,18 +441,18 @@ Then `sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml flux resume kustomization apps -
 
 **A fresh host reports `starting`, not `unhealthy`.** `start_period` is 27h, longer than the backup interval, so a newly built Pi is not counted as failing before its first archive can exist. The start period ends at the first passing check rather than at the 27h mark, so any container that has completed one backup reports `healthy` or `unhealthy` and nothing else: `starting` on a host that has been up for days is not benign.
 
-## GitHub Actions runners for control4-zigbee3
+## GitHub Actions runners
 
-The `rack` runner set in `kubernetes/ci/rack.yaml` runs the catalogue job of `finitelabs/control4-zigbee3`, which asks for `runs-on: rack`, through GitHub's Actions Runner Controller (ARC), whose controller is in `kubernetes/platform/arc/`. ARC's listener, a pod in `arc`, waits for jobs. Each job gets a fresh runner pod in `ci`, registered with a one-time configuration and deleted when the job ends, so no job inherits another's workspace and the token never reaches a pod that runs a job. Up to four run at once, one per node and never on the k3s server; with no job queued there are none.
+The `rack` runner set in `kubernetes/ci/rack.yaml` runs the jobs that ask for `runs-on: rack` in one repository, whose URL is `url` in the Secret `rack-repository` in `kubernetes/ci/rack.vault.yaml`, through GitHub's Actions Runner Controller (ARC), whose controller is in `kubernetes/platform/arc/`. ARC's listener, a pod in `arc`, waits for jobs. Each job gets a fresh runner pod in `ci`, registered with a one-time configuration and deleted when the job ends, so no job inherits another's workspace and the token never reaches a pod that runs a job. Up to four run at once, one per node and never on the k3s server; with no job queued there are none.
 
-**Sizing.** Each runner is limited to 4 CPUs and 8 GiB, half of an 8-core rackvm. Node's `os.availableParallelism()` reads the CPU limit, so a job that sizes its workers by core count starts 4 of them, and its memory follows; the catalogue peaks near 7 GiB. Each asks for only 1 CPU and 2 GiB, so the scheduler fits it beside a node's apps.
+**Sizing.** Each runner is limited to 4 CPUs and 8 GiB, half of an 8-core rackvm. Node's `os.availableParallelism()` reads the CPU limit, so a job that sizes its workers by core count starts 4 of them, and its memory follows; the heaviest job peaks near 7 GiB. Each asks for only 1 CPU and 2 GiB, so the scheduler fits it beside a node's apps.
 
 **Chart versions.** The controller's chart and the runner set's are both held to the same minor, `0.15.x`, because a controller deletes a runner set made by a chart of another minor, cancelling its jobs. Move both in one change, while no job runs.
 
 **The token.** The controller and listener register runners with a fine-grained personal access token, `github_token` in the Secret `rack-github` in `kubernetes/ci/rack.vault.yaml`. To set or rotate it:
 
 1. On GitHub, Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token.
-2. Resource owner `finitelabs`. Repository access: Only select repositories, `finitelabs/control4-zigbee3`.
+2. Resource owner `finitelabs`. Repository access: Only select repositories, the one in `rack-repository`.
 3. Repository permissions: Administration, Read and write. GitHub adds Metadata, Read-only; grant nothing else.
 4. Expiration: the longest the organization allows. A lapsed token stops new registrations (below), so note the date.
 5. If `finitelabs` requires approval for fine-grained tokens, approve the request under the organization's Settings > Personal access tokens > Pending requests.
