@@ -418,8 +418,8 @@ const REVIEWED_PR_ACTIONS = ["opened", "reopened", "ready_for_review", "synchron
 const FORK_CHECK_LINE =
   "Check name, branch, pull requests, commit message and output: left out. No push to this repository started this check, so it ran on a fork's commit. The fork's author wrote all of those, and could have changed the workflow that gave this result. Don't look its pull request or commit up: that reads the fork's text without an approver.";
 
-/** Format GitHub event into a meaningful agent message; `fork` leaves out what a fork's author wrote */
-function formatGitHubMessage(event, payload, fork = false) {
+/** Format GitHub event into a meaningful agent message; `fork` leaves out what a fork's author wrote, and `held` the code a review comment quotes */
+function formatGitHubMessage(event, payload, fork = false, held = false) {
   const repo = payload.repository?.full_name || "unknown";
 
   switch (event) {
@@ -449,9 +449,11 @@ function formatGitHubMessage(event, payload, fork = false) {
       const action = payload.action;
       const suggestion = extractSuggestion(comment.body);
       // diff_hunk gives the surrounding code context
-      const diffHunk = comment.diff_hunk
-        ? `\nCode context (diff hunk):\n${fence(comment.diff_hunk, "diff")}`
-        : "";
+      const diffHunk = held
+        ? "\nCode context: left out, since it can quote a push no approval covers."
+        : comment.diff_hunk
+          ? `\nCode context (diff hunk):\n${fence(comment.diff_hunk, "diff")}`
+          : "";
       const replyInfo = comment.in_reply_to_id
         ? `\nIn reply to comment #${comment.in_reply_to_id}`
         : "";
@@ -507,6 +509,7 @@ function formatGitHubMessage(event, payload, fork = false) {
         `GitHub PR [${action}] on ${repo}#${pr.number}: "${pr.title}"`,
         `Author: ${pr.user.login}`,
         `Branch: ${pr.head.ref} → ${pr.base.ref}`,
+        REVIEWED_PR_ACTIONS.includes(action) ? `Commit: ${pr.head.sha}` : null,
         `State: ${pr.state}`,
       ];
 
@@ -1640,7 +1643,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const eventMessage = formatGitHubMessage(event, payload, fork);
+    const eventMessage = formatGitHubMessage(event, payload, fork, held);
 
     // One resolved thread identity drives the session key, so a PR's events
     // can never split across lanes (HL-17).
@@ -1942,7 +1945,7 @@ function heldNotice(row, token, event, payload) {
       title: clip(subject ? `${repo}#${subject.number}: ${subject.title}` : repo, 256),
       url: item?.html_url ?? subject?.html_url,
       description: clip((item?.body ?? "").replaceAll("](", "] ("), NOTICE_TEXT_CHARS) || undefined,
-      footer: { text: [event, payload.action, payload.review?.state].filter(Boolean).join(" · ") },
+      footer: { text: [event, payload.action, payload.review?.state, row.head?.slice(0, 7)].filter(Boolean).join(" · ") },
       timestamp: new Date(row.received_at).toISOString(),
       color: 0x7c3aed,
     }],
