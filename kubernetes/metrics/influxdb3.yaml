@@ -56,9 +56,22 @@ data:
     #!/bin/sh
     set -e
     d=/var/lib/influxdb3/homelab/backups
+    # The NAS refuses to rename a folder while a file in it is open, which an attempt cut off part way
+    # can leave for minutes.
+    move() {
+      tries=0
+      until mv "$1" "$2"; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 60 ]; then
+          echo "$1 still couldn't be renamed after 10 minutes" >&2
+          return 1
+        fi
+        sleep 10
+      done
+    }
     keep_last() {
       rm -rf "$d/nightly"
-      if [ -d "$d/nightly.prev" ]; then mv "$d/nightly.prev" "$d/nightly"; fi
+      if [ -d "$d/nightly.prev" ]; then move "$d/nightly.prev" "$d/nightly"; fi
       echo "influxdb3 backup failed, last backup kept: $1" >&2
       exit 1
     }
@@ -92,7 +105,7 @@ data:
     # A nightly.prev left by a run that was cut off is the last completed backup, so it wins over nightly.
     # The others are what a run of this or of restored-backup cut off part way leaves.
     rm -rf "$d/nightly.old" "$d/nightly.new" "$d/replaced"
-    if [ -d "$d/nightly.prev" ]; then rm -rf "$d/nightly"; elif [ -d "$d/nightly" ]; then mv "$d/nightly" "$d/nightly.prev"; fi
+    if [ -d "$d/nightly.prev" ]; then rm -rf "$d/nightly"; elif [ -d "$d/nightly" ]; then move "$d/nightly" "$d/nightly.prev"; fi
     since=$(date -u +%Y-%m-%dT%H:%M:%S)
     if ! influxdb3 create backup --name nightly --force >/dev/null; then
       echo "influxdb3 create backup failed; last backup left in nightly.prev" >&2
@@ -116,7 +129,7 @@ data:
       fi
     done
     # Renamed first, so a run cut off while deleting it leaves no part-deleted nightly.prev to win over nightly.
-    if [ -d "$d/nightly.prev" ]; then mv "$d/nightly.prev" "$d/nightly.old"; fi
+    if [ -d "$d/nightly.prev" ]; then move "$d/nightly.prev" "$d/nightly.old"; fi
     rm -rf "$d/nightly.old" || true
     exec tar -C /var/lib/influxdb3 -cf - homelab/backups/nightly homelab/trial_or_home_license
 ---
