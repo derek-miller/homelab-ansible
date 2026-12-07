@@ -1,5 +1,5 @@
 ---
-# Posts new Control4 Composer and Jailbreak releases; the webhooks are in c4-release-notifier.vault.yaml.
+# Posts new Control4 Composer and Jailbreak releases; the webhooks, and a test channel's, are in c4-release-notifier.vault.yaml.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
