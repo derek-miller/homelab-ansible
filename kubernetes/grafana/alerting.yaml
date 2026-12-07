@@ -986,7 +986,7 @@ data:
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: '_time:15m tag.appname:=kernel ("I/O error" OR "EXT4-fs error" OR "Buffer I/O error" OR "critical medium error") | extract_regexp "dev(?:ice)? (?P<dev>[a-z0-9]+)" from _msg | filter dev:!~"^(loop|sr)[0-9]" | rename tag.host as host | stats by (host, dev) count() as value'
+                    expr: '_time:15m tag.appname:=kernel ("I/O error" OR "EXT4-fs error" OR "critical medium error") | extract_regexp "dev(?:ice)? (?P<dev>[a-z0-9-]+)" from _msg | filter dev:!~"^(loop|sr)[0-9]" | rename tag.host as host | stats by (host, dev) count() as value'
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
@@ -1937,7 +1937,6 @@ data:
                     format: table
                     intervalMs: 1000
                     maxDataPoints: 43200
-                    # Only hosts still sending Telegraf data, so a host that is down pages as Host Deadman alone.
                     rawSql: SELECT ups, host, CASE WHEN max(time) >= now() - interval '5 minutes' THEN 1 ELSE 0 END AS value FROM ups WHERE time >= now() - interval '24 hours' AND host IN (SELECT DISTINCT host FROM system WHERE time >= now() - interval '90 seconds') GROUP BY ups, host
                     refId: A
                 - refId: B
@@ -2187,7 +2186,6 @@ data:
                 - ['ups', '=', 'wan-ups']
               mute_time_intervals:
                 - wan-ups overload
-            # A warning battery lasts weeks, so it repeats every three days rather than every 4 hours.
             - receiver: Discord
               object_matchers:
                 - ['alertname', '=', 'Low Battery (Warning)']
