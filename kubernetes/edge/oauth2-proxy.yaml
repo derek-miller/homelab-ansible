@@ -50,7 +50,7 @@ spec:
       cookie-samesite: lax
       cookie-secure: true
       custom-templates-dir: /templates
-      # The callback's query holds the sign-in code; the "Authenticated via OAuth2" line still logs the sign-in.
+      # The callback's query holds the sign-in code.
       exclude-logging-path: /oauth2/callback
       reverse-proxy: true
       set-xauthrequest: true
@@ -96,7 +96,6 @@ spec:
       cookie-samesite: lax
       cookie-secure: true
       custom-templates-dir: /templates
-      # The callback's query holds the sign-in code; the "Authenticated via OAuth2" line still logs the sign-in.
       exclude-logging-path: /oauth2/callback
       reverse-proxy: true
       # An allowed group would otherwise add a groups scope, which Keycloak refuses; the client's own mapper adds the claim.
