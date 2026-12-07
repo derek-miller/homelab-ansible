@@ -391,32 +391,25 @@ def fit_embeds(head, lines, tail):
             return embeds
 
 
-def composer_embeds(version, installers, withdrawn=False):
-    """Build a card; withdrawn replaces its in-app update links with a note."""
-    feeds, lines = [], []
-    for feed in ("installer", "in-app update"):
-        members = [i for i in installers if i["feed"] == feed]
-        if feed == "in-app update" and withdrawn:
-            feeds.append(feed)
-            lines.append("Control4 no longer offers this build through the in-app update.")
-            continue
-        if not members:
-            continue
-        feeds.append(feed)
-        if feed == "in-app update":
-            lines.append("Available through Composer's in-app update:")
-        for i in sorted(members, key=installer_label):
-            lines.append(
-                f"**{installer_label(i)}**: [download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
-            )
-    head = {
-        "author": {"name": "Control4 Composer"},
-        "title": f"{version} ({', '.join(feeds)})",
-        "color": COMPOSER_COLOR,
-    }
+def composer_embeds(version, installers):
+    """Build a card with one link per installer, the installer feed's where it has one.
+
+    A card left with no links, because the catalog stopped serving its build,
+    says so.
+    """
+    links = [i for i in installers if i["feed"] == "installer"]
+    labels = {installer_label(i) for i in links}
+    links += [
+        i for i in installers if i["feed"] != "installer" and installer_label(i) not in labels
+    ]
+    lines = [
+        f"**{installer_label(i)}**: [download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
+        for i in sorted(links, key=installer_label)
+    ] or ["Control4 no longer offers this build."]
+    head = {"author": {"name": "Control4 Composer"}, "title": version, "color": COMPOSER_COLOR}
     tail = {}
-    if "in-app update" in feeds and not withdrawn:
-        tail["footer"] = {"text": "In-app update links are refreshed automatically"}
+    if any(i["feed"] == "in-app update" for i in links):
+        tail["footer"] = {"text": "Links are refreshed automatically"}
         tail["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     return fit_embeds(head, lines, tail)
 
@@ -478,7 +471,7 @@ def composer_refresh(webhook, items, just_posted):
             continue
         current = [i for i in items if i["feed"] == "in-app update" and i["version"] == version]
         withdrawn = not current
-        embeds = composer_embeds(version, card["installers"] + current, withdrawn)
+        embeds = composer_embeds(version, card["installers"] + current)
         try:
             edit(webhook, card["id"], embeds)
         except Exception as e:
