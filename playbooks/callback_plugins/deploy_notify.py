@@ -255,12 +255,15 @@ class CallbackModule(CallbackBase):
         run = self._run
         return f"{self._playbook} by {run['who']} ({run['where_plain']}), limit {run['limit']}, tags {run['tags']}"
 
+    def _enabled(self):
+        return bool(self._webhook or (self._grafana_url and self._grafana_token))
+
     def _finish(self, state, description, extra_fields=()):
         # Workers are forks of this process and inherit its handlers.
         if self._finished or self._started is None or os.getpid() != self._pid:
             return
         self._finished = True
-        if not (self._webhook or self._grafana_url):
+        if not self._enabled():
             return
         took = _duration(time.time() - self._started)
         self._discord(state, f"{description} after {took}.", extra_fields)
@@ -275,7 +278,7 @@ class CallbackModule(CallbackBase):
         if self._configured:
             return
         self._configure(play)
-        if not (self._webhook or self._grafana_url):
+        if not self._enabled():
             return
         self._started = time.time()
         self._describe_run()
