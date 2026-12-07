@@ -13,6 +13,101 @@ data:
     apiVersion: 1
     groups:
         - orgId: 1
+          name: auth
+          folder: Alerting
+          interval: 1m
+          rules:
+            - uid: auth-keycloak-sign-in-failures
+              title: Sign-in Failures (Keycloak)
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:15m {kubernetes.pod_namespace="identity",kubernetes.container_name="keycloak"} "LOGIN_ERROR" | extract `error="<error>"` from _msg | filter error:in(invalid_user_credentials, user_not_found, invalid_user, user_temporarily_disabled, user_disabled) | stats by (error) count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 2
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: 'Keycloak logged {{ $values.A.Value }} failed sign-ins ({{ $labels.error }}) in 15 minutes. Its LOGIN_ERROR events name the client, user and address; user_temporarily_disabled means brute-force detection locked an account. Scanners that send no client_id log invalid_request and are left out.'
+                summary: '{{ $values.A.Value }} failed Keycloak sign-ins ({{ $labels.error }})'
+              isPaused: false
+            - uid: auth-host-sign-in-failures
+              title: Sign-in Failures (Hosts)
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:15m ((tag.appname:in(sshd, sshd-session) ("Failed password" OR "Failed publickey" OR "Invalid user" OR "maximum authentication attempts")) OR (tag.appname:in(pvedaemon, pveproxy) "authentication failure")) | rename tag.host as host | stats by (host) count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 2
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: '{{ $labels.host }} logged {{ $values.A.Value }} failed SSH or Proxmox sign-ins in 15 minutes. Its syslog lines in VictoriaLogs (tag.host, tag.appname sshd-session, pvedaemon or pveproxy) show who tried and from where.'
+                summary: '{{ $values.A.Value }} failed sign-ins on {{ $labels.host }}'
+              isPaused: false
+        - orgId: 1
           name: backup
           folder: Alerting
           interval: 1m
@@ -880,6 +975,51 @@ data:
                 description: '{{ $labels.path }} on {{ $labels.host }} (InfluxDB data) has grown by more than 15 GB in the last 6 hours. Normal growth is under 1 GB per 6 hours; fast growth has meant the compactor is leaking files.'
                 summary: '{{ $labels.path }} on {{ $labels.host }} is growing unusually fast'
               isPaused: false
+            - uid: disk-io-errors
+              title: Disk I/O Errors
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:15m tag.appname:=kernel ("I/O error" OR "EXT4-fs error" OR "Buffer I/O error" OR "critical medium error") | extract_regexp "dev(?:ice)? (?P<dev>[a-z0-9]+)" from _msg | filter dev:!~"^(loop|sr)[0-9]" | rename tag.host as host | stats by (host, dev) count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 0
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: 'The kernel on {{ $labels.host }} logged {{ $values.A.Value }} I/O or filesystem errors for {{ $labels.dev }} in 15 minutes. On a Pi''s SD card (mmcblk0) that usually means the card is failing, so take a backup and replace it; on a USB disk, check the cable and enclosure.'
+                summary: 'Disk errors on {{ $labels.host }} ({{ $labels.dev }})'
+              isPaused: false
         - orgId: 1
           name: docker
           folder: Alerting
@@ -1198,6 +1338,51 @@ data:
               annotations:
                 description: A delivery went over webhook-body-limit (413) or webhook-in-flight (429). GitHub does not retry, so raise the limit if the sender was real and redeliver from the hook's Recent Deliveries; see Rate limits in RUNBOOK.md
                 summary: 'Traefik refused {{ $values.A.Value }} webhook deliveries on {{ $labels.RouterName }}'
+              isPaused: false
+            - uid: edge-acme-renewal-failed
+              title: TLS Certificate Renewal Failed
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 3600
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:1h {kubernetes.container_name="traefik",kubernetes.pod_namespace="edge"} _msg:~"ERR.*letsencrypt.acme" | stats count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 3600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 0
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: 'Traefik logged {{ $values.A.Value }} errors from its Let''s Encrypt resolver in the last hour. It renews 30 days before expiry, so there is time, but a failure that repeats each day ends in expired certificates on every site. The error names the domain; check the Cloudflare DNS token in the Secret traefik-cloudflare first.'
+                summary: Traefik could not obtain or renew a certificate
               isPaused: false
         - orgId: 1
           name: k3s
@@ -1738,6 +1923,52 @@ data:
                 description: UPS {{ $labels.ups }} has carried at least 100% of its rated load for 5 minutes (lowest reading {{ $values.A.Value }}%), which leaves it little battery runtime
                 summary: UPS {{ $labels.ups }} is overloaded
               isPaused: false
+            - uid: ups-metrics-absent
+              title: UPS Metrics Absent
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 86400
+                    to: 0
+                  datasourceUid: efdqk4ygmww00d
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    # Only hosts still sending Telegraf data, so a host that is down pages as Host Deadman alone.
+                    rawSql: SELECT ups, host, CASE WHEN max(time) >= now() - interval '5 minutes' THEN 1 ELSE 0 END AS value FROM ups WHERE time >= now() - interval '24 hours' AND host IN (SELECT DISTINCT host FROM system WHERE time >= now() - interval '90 seconds') GROUP BY ups, host
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 1
+                            type: lt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                description: '{{ $labels.host }} is up but has sent no readings for UPS {{ $labels.ups }} in 5 minutes, so UPS On Battery and UPS Overload can''t fire for it. Check the NUT driver on {{ $labels.host }} (journalctl -u nut-driver@{{ $labels.ups }}) and its USB or SNMP link.'
+                summary: 'No readings from UPS {{ $labels.ups }} on {{ $labels.host }}'
+              isPaused: false
         - orgId: 1
           name: process
           folder: Alerting
@@ -1956,6 +2187,11 @@ data:
                 - ['ups', '=', 'wan-ups']
               mute_time_intervals:
                 - wan-ups overload
+            # A warning battery lasts weeks, so it repeats every three days rather than every 4 hours.
+            - receiver: Discord
+              object_matchers:
+                - ['alertname', '=', 'Low Battery (Warning)']
+              repeat_interval: 72h
     muteTimes:
         - orgId: 1
           name: wan-ups overload
