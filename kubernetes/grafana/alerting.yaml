@@ -104,8 +104,53 @@ data:
               labels:
                 severity: warning
               annotations:
-                description: 'The Proxmox API on {{ $labels.host }} refused {{ $values.A.Value }} sign-ins in 15 minutes. Its pvedaemon lines in VictoriaLogs name the user and rhost. SSH failures are not covered: host syslog leaves out the auth and authpriv facilities (generic/telegraf-syslog).'
+                description: 'The Proxmox API on {{ $labels.host }} refused {{ $values.A.Value }} sign-ins in 15 minutes. Its pvedaemon lines in VictoriaLogs name the user and rhost. Failed SSH sign-ins are Sign-in Failures (SSH).'
                 summary: '{{ $values.A.Value }} failed Proxmox sign-ins on {{ $labels.host }}'
+              isPaused: false
+            - uid: auth-ssh-sign-in-failures
+              title: Sign-in Failures (SSH)
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:15m tag.appname:in(sshd, sshd-session) _msg:~"(Connection closed by|Disconnected from|Disconnecting) (invalid|authenticating) user" | rename tag.host as host | stats by (host) count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 900
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 2
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 1m
+              labels:
+                severity: warning
+              annotations:
+                description: '{{ $labels.host }} logged {{ $values.A.Value }} SSH connections in 15 minutes that closed before signing in. Its sshd lines in VictoriaLogs (tag.appname sshd or sshd-session) name the user and source address.'
+                summary: '{{ $values.A.Value }} failed SSH connections on {{ $labels.host }}'
               isPaused: false
         - orgId: 1
           name: backup
