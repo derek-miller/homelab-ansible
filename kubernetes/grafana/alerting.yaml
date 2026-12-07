@@ -459,6 +459,12 @@ data:
                             type: and
                           query:
                             params: []
+                          # Also clears below 20, where Low Battery (Critical) takes over.
+                          unloadEvaluator:
+                            params:
+                                - 20
+                                - 32
+                            type: outside_range
                     expression: A
                     intervalMs: 1000
                     maxDataPoints: 43200
@@ -468,7 +474,7 @@ data:
               execErrState: Error
               for: 15m
               annotations:
-                description: The battery in {{ $labels.device_name }} ({{ $labels.room_name }}) is in the warning range (20-30) for at least 15 minutes
+                description: The battery in {{ $labels.device_name }} ({{ $labels.room_name }}) has been in the warning range (20-30) for at least 15 minutes; clears above 32
                 summary: '{{ $labels.device_name }} in {{ $labels.room_name }} has a low (warning) battery'
               labels:
                 severity: warning
