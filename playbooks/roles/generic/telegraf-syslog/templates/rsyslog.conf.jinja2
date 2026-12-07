@@ -4,8 +4,10 @@ $ActionQueueMaxDiskSpace 512m # spools at most this much while Telegraf is down
 $ActionResumeRetryCount -1 # infinite retries on insert failure
 $ActionQueueSaveOnShutdown on # save in-memory data if rsyslog shuts down
 
+# auth and authpriv stay on the host, since they hold sudo's command lines; only sshd's go.
+
 # forward over tcp with octet framing according to RFC 5425
-if not ($syslogfacility-text == 'auth' or $syslogfacility-text == 'authpriv' or $programname startswith 'ansible') then @@(o)127.0.0.1:{{ telegraf_syslog_port|int }};RSYSLOG_SyslogProtocol23Format
+if not ($programname startswith 'ansible') and (not ($syslogfacility-text == 'auth' or $syslogfacility-text == 'authpriv') or $programname == 'sshd' or $programname == 'sshd-session') then @@(o)127.0.0.1:{{ telegraf_syslog_port|int }};RSYSLOG_SyslogProtocol23Format
 
 # uncomment to use udp according to RFC 5424
-#if not ($syslogfacility-text == 'auth' or $syslogfacility-text == 'authpriv' or $programname startswith 'ansible') then @127.0.0.1:{{ telegraf_syslog_port|int }};RSYSLOG_SyslogProtocol23Format
+#if not ($programname startswith 'ansible') and (not ($syslogfacility-text == 'auth' or $syslogfacility-text == 'authpriv') or $programname == 'sshd' or $programname == 'sshd-session') then @127.0.0.1:{{ telegraf_syslog_port|int }};RSYSLOG_SyslogProtocol23Format
