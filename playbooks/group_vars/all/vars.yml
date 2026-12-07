@@ -125,7 +125,8 @@ deploy_notify_webhook_url: !vault |
   34633837653438663962363036613730323437396430376566306330663430663733616131323832
   39316164366666386639383065303164333166306566313330663233353631623463633135313564
   3934613636353962653333363062623966626530306638653830
-# With both set, each run is also a Grafana annotation tagged "deploy". The token is a
-# Grafana service account's with the Annotations writer role.
-deploy_notify_grafana_url: ""
+# With both set, each run is also a Grafana annotation tagged "deploy", which the Host, Docker,
+# k3s and PVE dashboards show. The token is the ansible-deploy service account's (Editor); a
+# request carrying it takes Grafana's API route, past the sign-in.
+deploy_notify_grafana_url: "https://grafana.{{ cloudflare_zone }}"
 deploy_notify_grafana_token: ""

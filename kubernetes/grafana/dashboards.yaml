@@ -3668,6 +3668,23 @@ data:
               "type": "dashboard"
             },
             "type": "dashboard"
+          },
+          {
+            "datasource": {
+              "type": "grafana",
+              "uid": "-- Grafana --"
+            },
+            "enable": true,
+            "iconColor": "rgba(255, 152, 48, 1)",
+            "name": "Deploys",
+            "target": {
+              "limit": 100,
+              "matchAny": false,
+              "tags": [
+                "deploy"
+              ],
+              "type": "tags"
+            }
           }
         ]
       },
@@ -9031,6 +9048,23 @@ data:
               "type": "dashboard"
             },
             "type": "dashboard"
+          },
+          {
+            "datasource": {
+              "type": "grafana",
+              "uid": "-- Grafana --"
+            },
+            "enable": true,
+            "iconColor": "rgba(255, 152, 48, 1)",
+            "name": "Deploys",
+            "target": {
+              "limit": 100,
+              "matchAny": false,
+              "tags": [
+                "deploy"
+              ],
+              "type": "tags"
+            }
           }
         ]
       },
@@ -9965,6 +9999,23 @@ data:
               "type": "dashboard"
             },
             "type": "dashboard"
+          },
+          {
+            "datasource": {
+              "type": "grafana",
+              "uid": "-- Grafana --"
+            },
+            "enable": true,
+            "iconColor": "rgba(255, 152, 48, 1)",
+            "name": "Deploys",
+            "target": {
+              "limit": 100,
+              "matchAny": false,
+              "tags": [
+                "deploy"
+              ],
+              "type": "tags"
+            }
           }
         ]
       },
@@ -10853,6 +10904,27 @@ data:
     }
   pve-cluster.json: |
     {
+      "annotations": {
+        "list": [
+          {
+            "datasource": {
+              "type": "grafana",
+              "uid": "-- Grafana --"
+            },
+            "enable": true,
+            "iconColor": "rgba(255, 152, 48, 1)",
+            "name": "Deploys",
+            "target": {
+              "limit": 100,
+              "matchAny": false,
+              "tags": [
+                "deploy"
+              ],
+              "type": "tags"
+            }
+          }
+        ]
+      },
       "editable": true,
       "panels": [
         {

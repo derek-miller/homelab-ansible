@@ -146,16 +146,19 @@ class CallbackModule(CallbackBase):
             run_url = f"{server}/{repo}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
             who = os.environ.get("GITHUB_ACTOR", "GitHub Actions")
             event = os.environ.get("GITHUB_EVENT_NAME", "")
-            where = f"[GitHub Actions]({run_url})" + (f" ({event})" if event else "")
+            suffix = f" ({event})" if event else ""
+            where = f"[GitHub Actions]({run_url}){suffix}"
+            where_plain = f"GitHub Actions{suffix} {run_url}"
             sha = os.environ.get("GITHUB_SHA", "")
             if sha and repo:
                 commit = f"[{sha[:7]}]({server}/{repo}/commit/{sha})"
         else:
             who = getpass.getuser()
-            where = f"local, on {socket.gethostname().split('.')[0]}"
+            where = where_plain = f"local, on {socket.gethostname().split('.')[0]}"
         self._run = {
             "who": who,
             "where": where,
+            "where_plain": where_plain,
             "limit": args.get("subset") or "all",
             "tags": ", ".join(tags) or "all",
             "skip_tags": ", ".join(skip_tags),
@@ -250,7 +253,7 @@ class CallbackModule(CallbackBase):
 
     def _summary(self):
         run = self._run
-        return f"{self._playbook} by {run['who']} ({run['where']}), limit {run['limit']}, tags {run['tags']}"
+        return f"{self._playbook} by {run['who']} ({run['where_plain']}), limit {run['limit']}, tags {run['tags']}"
 
     def _finish(self, state, description, extra_fields=()):
         # Workers are forks of this process and inherit its handlers.
