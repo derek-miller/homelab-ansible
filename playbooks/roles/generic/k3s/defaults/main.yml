@@ -17,6 +17,7 @@ k3s_token: ""
 
 k3s_server_disable:
   - traefik
+  - gateway-api-crd
 
 # k3s's own CoreDNS manifest keeps each pod on a different node, so cluster DNS
 # outlives losing one.
