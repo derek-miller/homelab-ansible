@@ -364,8 +364,7 @@ data:
                             type: and
                           query:
                             params: []
-                          # A cell reading 29-31 by the temperature would otherwise fire and clear daily;
-                          # it clears above 32, or below 20, where Low Battery (Critical) takes over.
+                          # Also clears below 20, where Low Battery (Critical) takes over.
                           unloadEvaluator:
                             params:
                                 - 20

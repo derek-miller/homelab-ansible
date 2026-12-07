@@ -181,11 +181,7 @@
 # bridged to vmbr0 is unreachable.
 - include_tasks: lan-watchdog.yml
 
-# Proxmox ships root SSH with passwords on. Every caller here, and the nodes' own
-# root SSH to each other for migrations and consoles, uses keys, so a password only
-# helps a guesser. A fresh install still takes one, which is what
-# bootstrap-proxmox's first contact uses.
-# sshd keeps the first value it reads, so this must sort before sshd_config's own.
+# sshd keeps the first value it reads, and sshd_config includes this directory before its own settings.
 - name: refuse ssh passwords
   copy:
     content: |
