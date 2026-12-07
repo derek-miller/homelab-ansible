@@ -62,8 +62,8 @@ data:
                 description: 'Keycloak logged {{ $values.A.Value }} failed sign-ins ({{ $labels.error }}) in 15 minutes. Its LOGIN_ERROR events name the client, user and address; user_temporarily_disabled means brute-force detection locked an account. Scanners that send no client_id log invalid_request and are left out.'
                 summary: '{{ $values.A.Value }} failed Keycloak sign-ins ({{ $labels.error }})'
               isPaused: false
-            - uid: auth-host-sign-in-failures
-              title: Sign-in Failures (Hosts)
+            - uid: auth-proxmox-sign-in-failures
+              title: Sign-in Failures (Proxmox)
               condition: B
               data:
                 - refId: A
@@ -73,7 +73,7 @@ data:
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: '_time:15m ((tag.appname:in(sshd, sshd-session) ("Failed password" OR "Failed publickey" OR "Invalid user" OR "maximum authentication attempts")) OR (tag.appname:in(pvedaemon, pveproxy) "authentication failure")) | rename tag.host as host | stats by (host) count() as value'
+                    expr: '_time:15m tag.appname:in(pvedaemon, pveproxy) "authentication failure" | rename tag.host as host | stats by (host) count() as value'
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
@@ -104,8 +104,8 @@ data:
               labels:
                 severity: warning
               annotations:
-                description: '{{ $labels.host }} logged {{ $values.A.Value }} failed SSH or Proxmox sign-ins in 15 minutes. Its syslog lines in VictoriaLogs (tag.host, tag.appname sshd-session, pvedaemon or pveproxy) show who tried and from where.'
-                summary: '{{ $values.A.Value }} failed sign-ins on {{ $labels.host }}'
+                description: 'The Proxmox API on {{ $labels.host }} refused {{ $values.A.Value }} sign-ins in 15 minutes. Its pvedaemon lines in VictoriaLogs name the user and rhost. SSH failures are not covered: host syslog leaves out the auth and authpriv facilities (generic/telegraf-syslog).'
+                summary: '{{ $values.A.Value }} failed Proxmox sign-ins on {{ $labels.host }}'
               isPaused: false
         - orgId: 1
           name: backup
