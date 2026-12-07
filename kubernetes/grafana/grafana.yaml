@@ -221,6 +221,14 @@ spec:
                 secretKeyRef:
                   name: grafana-mcp
                   key: ALLOWED_HOSTS
+            # Traefik's grafana-mcp-api-key middleware sends the token in this header.
+            - name: MCP_GRAFANA_SERVER_AUTH_HEADER
+              value: X-MCP-Server-Token
+            - name: MCP_GRAFANA_SERVER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-mcp
+                  key: MCP_GRAFANA_SERVER_TOKEN
           ports:
             - name: http
               containerPort: 8000
