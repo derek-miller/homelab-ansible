@@ -26,8 +26,10 @@ The catalog's download links are signed and expire 6 hours after they are
 issued, so a card with in-app update links is edited every poll with fresh
 ones while the catalog serves its build, and once more to withdraw them when
 it stops. One whose in-app links are all for excluded products is left as it
-is while the catalog serves its build. Installer and jailbreak cards are never
-edited.
+is while the catalog serves its build. Items found later for a build whose card
+has in-app update links go onto that card with the poll's edit, or onto a card
+of their own if it was deleted or is not edited that poll. Installer and
+jailbreak cards are never edited.
 
 To post a release again, e.g. to test the webhooks, drop it from state and
 wait for the next poll or restart the service:
@@ -419,13 +421,45 @@ def composer_embeds(version, installers, withdrawn=False):
     return fit_embeds(head, lines, tail)
 
 
+def composer_publish(label, members):
+    """Post a build's card, or None if its tracked card exists for refresh to edit."""
+    card = load_state().get("composer_cards", {}).get(label)
+    if card and not composer_left_alone(label, card):
+        r = session.get(f"{COMPOSER_WEBHOOK_URL}/messages/{card['id']}", timeout=30)
+        if r.status_code != 404:
+            r.raise_for_status()
+            return None
+    return post(COMPOSER_WEBHOOK_URL, composer_embeds(label, members))
+
+
 def composer_track(state, label, members, message):
-    if any(i["feed"] == "in-app update" for i in members):
-        state.setdefault("composer_cards", {})[label] = {
+    cards = state.setdefault("composer_cards", {})
+    installers = [i for i in members if i["feed"] == "installer"]
+    if message is None:
+        if label in cards:
+            cards[label]["installers"] += installers
+    elif any(i["feed"] == "in-app update" for i in members):
+        cards[label] = {
             "id": message["id"],
-            "installers": [i for i in members if i["feed"] == "installer"],
+            "installers": installers,
             "products": in_app_products(members),
         }
+
+
+def composer_left_alone(version, card):
+    """Whether this poll's refresh leaves a tracked card as it is.
+
+    It does when the catalog was not read or served no general build, and when
+    it serves the card's build only for excluded products its links are all for.
+    """
+    served, excluded_versions = catalog_served["versions"], catalog_served["excluded"]
+    if served is None or not (served or excluded_versions):
+        return True
+    if version in served:
+        return False
+    return version in excluded_versions and all(
+        excluded(p) for p in card.get("products", [])
+    )
 
 
 def composer_refresh(webhook, items, just_posted):
@@ -438,20 +472,12 @@ def composer_refresh(webhook, items, just_posted):
     failed edit is retried next poll; a 404 means the card was deleted, so it
     is dropped without posting again.
     """
-    served = catalog_served["versions"]
-    if served is None:
-        return
     cards = load_state().get("composer_cards", {})
     for version, card in cards.items():
-        if version in just_posted:
+        if version in just_posted or composer_left_alone(version, card):
             continue
         current = [i for i in items if i["feed"] == "in-app update" and i["version"] == version]
         withdrawn = not current
-        hidden = version in catalog_served["excluded"] and all(
-            excluded(p) for p in card.get("products", [])
-        )
-        if withdrawn and (not (served or catalog_served["excluded"]) or hidden):
-            continue
         embeds = composer_embeds(version, card["installers"] + current, withdrawn)
         try:
             edit(webhook, card["id"], embeds)
@@ -573,7 +599,7 @@ class Source(NamedTuple):
     fetch: Callable[[], list]
     key: Callable[[dict], str]
     group: Callable[[dict], str]
-    embed: Callable[[list], dict]
+    publish: Callable[[str, list], Optional[dict]]
     settle: Optional[Callable[[dict, list], None]] = None
     track: Optional[Callable[[dict, str, list, dict], None]] = None
     refresh: Optional[Callable[[str, list, set], None]] = None
@@ -583,6 +609,8 @@ def check(source):
     """Fetch items oldest first and post the new ones, one message per group.
 
     With no state yet, post only the newest group and record the rest as seen.
+    A group that publish returns no message for went onto a tracked card,
+    which refresh then edits.
     """
     name, key, group = source.name, source.key, source.group
     try:
@@ -606,7 +634,7 @@ def check(source):
         groups.setdefault(group(item), []).append(item)
     for label, members in groups.items():
         try:
-            message = post(source.webhook, source.embed(members))
+            message = source.publish(label, members)
         except Exception as e:
             log(f"{name}: posting {label} failed, will retry next poll: {describe(e)}")
             continue
@@ -616,6 +644,9 @@ def check(source):
                 source.settle(state, items)
             if source.track:
                 source.track(state, label, members, message)
+        if message is None:
+            log(f"{name}: added {len(members)} items to the {label} card")
+            continue
         posted.add(label)
         log(f"{name}: posted {label} ({len(members)} items)")
     log(f"{name}: {len(items)} items, {len(groups)} to post")
@@ -672,7 +703,7 @@ def main():
             fetch=composer_items,
             key=composer_key,
             group=lambda i: full_version(i["version"]),
-            embed=lambda members: composer_embeds(full_version(members[0]["version"]), members),
+            publish=composer_publish,
             settle=composer_settle,
             track=composer_track,
             refresh=composer_refresh,
@@ -683,7 +714,7 @@ def main():
             fetch=jailbreak_releases,
             key=release_tag,
             group=release_tag,
-            embed=lambda releases: [jailbreak_embed(releases)],
+            publish=lambda tag, releases: post(JAILBREAK_WEBHOOK_URL, [jailbreak_embed(releases)]),
         ),
     ]
     sources = [s for s in sources if s.webhook]
