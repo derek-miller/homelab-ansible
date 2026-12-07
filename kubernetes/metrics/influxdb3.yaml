@@ -208,7 +208,7 @@ spec:
             - --cluster-id=homelab
             - --object-store=file
             - --data-dir=/var/lib/influxdb3
-            - --log-filter=info,iox_query::query_log=off,influxdb3_query_executor::enterprise=off
+            - --log-filter=info,iox_query::query_log=off,influxdb3_query_executor::enterprise=off,influxdb3_pacha_tree::ingest=warn
             - --l1-consolidation-target-size=10mb
             - --l1-hot-tail-target-size=10mb
           env:

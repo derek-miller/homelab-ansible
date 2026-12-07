@@ -50,8 +50,11 @@ spec:
       cookie-samesite: lax
       cookie-secure: true
       custom-templates-dir: /templates
+      # The callback's query holds the sign-in code.
+      exclude-logging-path: /oauth2/callback
       reverse-proxy: true
       set-xauthrequest: true
+      silence-ping-logging: true
       skip-provider-button: true
     extraVolumes:
       - name: pages
@@ -93,10 +96,12 @@ spec:
       cookie-samesite: lax
       cookie-secure: true
       custom-templates-dir: /templates
+      exclude-logging-path: /oauth2/callback
       reverse-proxy: true
       # An allowed group would otherwise add a groups scope, which Keycloak refuses; the client's own mapper adds the claim.
       scope: openid email profile
       set-xauthrequest: true
+      silence-ping-logging: true
       skip-provider-button: true
     extraVolumes:
       - name: pages
