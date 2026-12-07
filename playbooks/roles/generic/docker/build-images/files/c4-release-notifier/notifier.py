@@ -7,7 +7,8 @@ Two sources, each with its own webhook:
                             installers listed by GetPackagesByVersion
              in-app update  Snap One's public resource catalog, which Composer's
                             own updater reads; it holds only the current build
-                            per product, and betas are never announced
+                            per product; betas and Composer Next are never
+                            announced
   jailbreak  GitHub releases of black-ops-drivers/Control4.Jailbreak, keyed on tag
 
 A release is announced the first time it is seen, not when it compares
@@ -251,6 +252,7 @@ def catalog_installers():
         for e in entries
         if e.get("isBeta") is False
         and e["filename"].lower().startswith("composer")
+        and not e["filename"].lower().startswith("composernext")
         and not e["filename"].lower().endswith(".nupkg")
     ]
     with locked_state() as s:
