@@ -7,9 +7,16 @@ Two sources, each with its own webhook:
                             installers listed by GetPackagesByVersion
              in-app update  Snap One's public resource catalog, which Composer's
                             own updater reads; it holds only the current build
-                            per product; betas and Composer Next are never
-                            announced
+                            per product, and betas are never announced
   jailbreak  GitHub releases of black-ops-drivers/Control4.Jailbreak, keyed on tag
+
+Products named in COMPOSER_EXCLUDE_PRODUCTS, comma-separated and spelt as the
+installer file names spell them (e.g. ComposerNext), are dropped from both
+feeds as they are read, so none of their installers is posted or recorded.
+Taking one off the list announces the catalog's current build of it and its
+installers in the newest RESCAN_NEWEST_VERSIONS installer-feed versions;
+older installer-feed versions scanned while it was excluded are not read
+again.
 
 A release is announced the first time it is seen, not when it compares
 greater than the last one: Composer moved from 4.x to 2026.M.D.build
@@ -18,7 +25,9 @@ numbering, so "newest" is not a stable ordering across the change.
 The catalog's download links are signed and expire 6 hours after they are
 issued, so a card with in-app update links is edited every poll with fresh
 ones while the catalog serves its build, and once more to withdraw them when
-it stops. Installer and jailbreak cards are never edited.
+it stops. One whose in-app links are all for excluded products is left as it
+is while the catalog serves its build. Installer and jailbreak cards are never
+edited.
 
 To post a release again, e.g. to test the webhooks, drop it from state and
 wait for the next poll or restart the service:
@@ -49,6 +58,11 @@ JAILBREAK_WEBHOOK_URL = os.environ.get("JAILBREAK_WEBHOOK_URL", "").strip()
 STATE_FILE = os.environ.get("STATE_FILE", "/data/state.json")
 POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL", "1800"))
 ONCE = os.environ.get("ONCE", "false").strip().lower() == "true"
+COMPOSER_EXCLUDE_PRODUCTS = {
+    p.strip().lower()
+    for p in os.environ.get("COMPOSER_EXCLUDE_PRODUCTS", "").split(",")
+    if p.strip()
+}
 
 UPDATES_NS = "http://services.control4.com/updates/v2_0/"
 UPDATES_URL = "https://services.control4.com/Updates2x/v2_0/Updates.asmx"
@@ -74,8 +88,8 @@ OS_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 session = requests.Session()
 jailbreak_cache = {"etag": None, "releases": []}
 # Full versions of the general Composer builds the catalog served this poll,
-# or None if it could not be read.
-catalog_served = {"versions": None}
+# or None if it could not be read, and those of excluded products apart.
+catalog_served = {"versions": None, "excluded": set()}
 
 
 def log(message):
@@ -153,7 +167,7 @@ def composer_packages(version):
     packages = []
     for pkg in root.iter(f"{{{UPDATES_NS}}}Package"):
         name = pkg.findtext(f"{{{UPDATES_NS}}}Name", "")
-        if not name.lower().startswith("composer"):
+        if not name.lower().startswith("composer") or excluded(name):
             continue
         packages.append(
             {
@@ -171,8 +185,9 @@ def composer_installers():
     Every version is scanned on first start. After that only versions not yet
     marked scanned and the newest RESCAN_NEWEST_VERSIONS are, so an installer
     added to a recent version later is still found. A version is marked
-    scanned once every installer it lists is in the posted set, so one whose
-    post failed is fetched again next poll.
+    scanned once every installer it lists, other than those of excluded
+    products, is in the posted set, so one whose post failed is fetched again
+    next poll.
 
     A version whose lookup fails is skipped and fetched again next poll. If
     that happens on first start, the version is recorded in
@@ -239,6 +254,13 @@ def catalog_installers():
         pages = body["pagination"]["totalPages"]
         page += 1
     # A .nupkg is one of the in-app updater's own packages, not an installer.
+    general = [
+        e
+        for e in entries
+        if e.get("isBeta") is False
+        and e["filename"].lower().startswith("composer")
+        and not e["filename"].lower().endswith(".nupkg")
+    ]
     items = [
         {
             "name": e["filename"],
@@ -249,11 +271,8 @@ def catalog_installers():
             "os": e["metadata"].get("os"),
             "arch": e["metadata"].get("arch"),
         }
-        for e in entries
-        if e.get("isBeta") is False
-        and e["filename"].lower().startswith("composer")
-        and not e["filename"].lower().startswith("composernext")
-        and not e["filename"].lower().endswith(".nupkg")
+        for e in general
+        if not excluded(e["filename"])
     ]
     with locked_state() as s:
         if "composer" in s:
@@ -263,7 +282,11 @@ def catalog_installers():
             quiet = [i for i in items if i["version"] in announced]
             s["composer"] = sorted(set(s["composer"]) | {composer_key(i) for i in quiet})
         s.setdefault("composer_cards", {})
+    excluded_versions = {
+        (e.get("metadata") or {}).get("fullVersion") for e in general if excluded(e["filename"])
+    }
     catalog_served["versions"] = {i["version"] for i in items}
+    catalog_served["excluded"] = excluded_versions - {None}
     return items
 
 
@@ -307,12 +330,24 @@ def composer_key(item):
     return f"{item['version']}/{item['name']}"
 
 
+def composer_product(name):
+    product = re.match(r"Composer(?:[A-Z][a-z]+|[A-Z]+(?![a-z]))?", name)
+    return product.group(0) if product else "Composer"
+
+
+def excluded(name):
+    return composer_product(name).lower() in COMPOSER_EXCLUDE_PRODUCTS
+
+
+def in_app_products(items):
+    return sorted({composer_product(i["name"]) for i in items if i["feed"] == "in-app update"})
+
+
 def installer_label(item):
     name = item["name"]
     if not item.get("os"):
         return re.sub(r"^Composer(?=\w)", "Composer ", re.split(r"[-_]", name)[0])
-    product = re.match(r"Composer(?:[A-Z][a-z]+|[A-Z]+(?![a-z]))?", name)
-    product = re.sub(r"^Composer(?=\w)", "Composer ", product.group(0) if product else "Composer")
+    product = re.sub(r"^Composer(?=\w)", "Composer ", composer_product(name))
     details = ", ".join(filter(None, [item.get("arch"), os.path.splitext(name)[1]]))
     return f"{product} for {OS_NAMES.get(item['os'], item['os'])} ({details})"
 
@@ -389,6 +424,7 @@ def composer_track(state, label, members, message):
         state.setdefault("composer_cards", {})[label] = {
             "id": message["id"],
             "installers": [i for i in members if i["feed"] == "installer"],
+            "products": in_app_products(members),
         }
 
 
@@ -397,8 +433,10 @@ def composer_refresh(webhook, items, just_posted):
 
     A build the catalog still serves gets its current links. One it has
     stopped serving, while it serves some other general build, has its links
-    withdrawn and is no longer tracked. A failed edit is retried next poll; a
-    404 means the card was deleted, so it is dropped without posting again.
+    withdrawn and is no longer tracked. A card whose in-app links are all for
+    excluded products is left as it is while the catalog serves its build. A
+    failed edit is retried next poll; a 404 means the card was deleted, so it
+    is dropped without posting again.
     """
     served = catalog_served["versions"]
     if served is None:
@@ -409,7 +447,10 @@ def composer_refresh(webhook, items, just_posted):
             continue
         current = [i for i in items if i["feed"] == "in-app update" and i["version"] == version]
         withdrawn = not current
-        if withdrawn and not served:
+        hidden = version in catalog_served["excluded"] and all(
+            excluded(p) for p in card.get("products", [])
+        )
+        if withdrawn and (not (served or catalog_served["excluded"]) or hidden):
             continue
         embeds = composer_embeds(version, card["installers"] + current, withdrawn)
         try:
@@ -422,6 +463,10 @@ def composer_refresh(webhook, items, just_posted):
         else:
             if not withdrawn:
                 log(f"composer: refreshed the {version} card")
+                with locked_state() as s:
+                    tracked = s.get("composer_cards", {}).get(version)
+                    if tracked and tracked["id"] == card["id"]:
+                        tracked["products"] = in_app_products(current)
                 continue
             log(f"composer: {version} is no longer offered, withdrew its links")
         with locked_state() as s:
