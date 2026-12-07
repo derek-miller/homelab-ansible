@@ -55,6 +55,10 @@ spec:
           - name: runner
             image: registry.homelab.local/gha-runner
             command: ["/home/runner/run.sh"]
+            # The image prints the runner's full debug trace; the job console lines stay.
+            env:
+              - name: ACTIONS_RUNNER_PRINT_LOG_TO_STDOUT
+                value: "false"
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:

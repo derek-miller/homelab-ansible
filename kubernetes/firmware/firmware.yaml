@@ -82,10 +82,12 @@ spec:
                 secretKeyRef:
                   name: admin
                   key: emails
+          # Each probe is a line in the access log.
           readinessProbe:
             httpGet:
               path: /healthz
               port: http
+            periodSeconds: 60
           volumeMounts:
             - name: data
               mountPath: /data

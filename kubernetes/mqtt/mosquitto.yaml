@@ -92,9 +92,11 @@ spec:
           ports:
             - name: mqtt
               containerPort: 1883
+          # Mosquitto logs each probe's connection.
           readinessProbe:
             tcpSocket:
               port: mqtt
+            periodSeconds: 60
           volumeMounts:
             - name: config
               mountPath: /mosquitto/config
