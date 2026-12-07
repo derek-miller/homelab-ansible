@@ -149,7 +149,7 @@ data:
               labels:
                 severity: warning
               annotations:
-                description: '{{ $labels.host }} logged {{ $values.A.Value }} SSH connections that ended without signing in in 15 minutes. Its sshd lines in VictoriaLogs (tag.appname sshd or sshd-session) name the user and source address.'
+                description: '{{ $labels.host }} logged {{ $values.A.Value }} SSH connections in 15 minutes that closed before signing in. Its sshd lines in VictoriaLogs (tag.appname sshd or sshd-session) name the user and source address.'
                 summary: '{{ $values.A.Value }} failed SSH connections on {{ $labels.host }}'
               isPaused: false
         - orgId: 1
