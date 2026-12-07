@@ -62,6 +62,14 @@ RESCAN_NEWEST_VERSIONS = 3
 COMPOSER_COLOR = 0xE6332A
 JAILBREAK_COLOR = 0x24292F
 
+# Discord's limits on one message: each embed's description, the embeds, and
+# their author names, titles, descriptions and footers counted together.
+EMBED_DESCRIPTION_MAX = 4096
+MESSAGE_EMBEDS_MAX = 10
+MESSAGE_TEXT_MAX = 6000
+
+OS_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
+
 session = requests.Session()
 jailbreak_cache = {"etag": None, "releases": []}
 # Full versions of the general Composer builds the catalog served this poll,
@@ -229,6 +237,7 @@ def catalog_installers():
         entries.extend(body["data"])
         pages = body["pagination"]["totalPages"]
         page += 1
+    # A .nupkg is one of the in-app updater's own packages, not an installer.
     items = [
         {
             "name": e["filename"],
@@ -236,9 +245,13 @@ def catalog_installers():
             "size": e["fileSize"],
             "url": e["downloadUrl"],
             "feed": "in-app update",
+            "os": e["metadata"].get("os"),
+            "arch": e["metadata"].get("arch"),
         }
         for e in entries
-        if e.get("isBeta") is False and e["filename"].lower().startswith("composer")
+        if e.get("isBeta") is False
+        and e["filename"].lower().startswith("composer")
+        and not e["filename"].lower().endswith(".nupkg")
     ]
     with locked_state() as s:
         if "composer" in s:
@@ -292,11 +305,54 @@ def composer_key(item):
     return f"{item['version']}/{item['name']}"
 
 
-def installer_label(name):
-    return re.sub(r"^Composer(?=\w)", "Composer ", re.split(r"[-_]", name)[0])
+def installer_label(item):
+    name = item["name"]
+    if not item.get("os"):
+        return re.sub(r"^Composer(?=\w)", "Composer ", re.split(r"[-_]", name)[0])
+    product = re.match(r"Composer(?:[A-Z][a-z]+|[A-Z]+(?![a-z]))?", name)
+    product = re.sub(r"^Composer(?=\w)", "Composer ", product.group(0) if product else "Composer")
+    details = ", ".join(filter(None, [item.get("arch"), os.path.splitext(name)[1]]))
+    return f"{product} for {OS_NAMES.get(item['os'], item['os'])} ({details})"
 
 
-def composer_embed(version, installers, withdrawn=False):
+def message_text(embeds):
+    return sum(
+        len(e.get("author", {}).get("name", ""))
+        + len(e.get("title", ""))
+        + len(e.get("description", ""))
+        + len(e.get("footer", {}).get("text", ""))
+        for e in embeds
+    )
+
+
+def fit_embeds(head, lines, tail):
+    """Spread lines over as many embeds as one message allows.
+
+    head (author, title, color) goes on the first embed and tail (footer,
+    timestamp) on the last. Lines that would break Discord's limits are left
+    out, with a closing line saying so, so the message is never refused.
+    """
+    for keep in range(len(lines), -1, -1):
+        shown = lines[:keep]
+        if keep < len(lines):
+            shown.append("Some links were left out to fit Discord's size limit.")
+        chunks = [[]]
+        for line in shown:
+            if chunks[-1] and len("\n".join(chunks[-1] + [line])) > EMBED_DESCRIPTION_MAX:
+                chunks.append([])
+            chunks[-1].append(line)
+        embeds = [{"color": head["color"], "description": "\n".join(c)} for c in chunks]
+        embeds[0] = {**head, **embeds[0]}
+        embeds[-1] = {**embeds[-1], **tail}
+        if (
+            len(embeds) <= MESSAGE_EMBEDS_MAX
+            and all(len(e["description"]) <= EMBED_DESCRIPTION_MAX for e in embeds)
+            and message_text(embeds) <= MESSAGE_TEXT_MAX
+        ):
+            return embeds
+
+
+def composer_embeds(version, installers, withdrawn=False):
     """Build a card; withdrawn replaces its in-app update links with a note."""
     feeds, lines = [], []
     for feed in ("installer", "in-app update"):
@@ -310,21 +366,20 @@ def composer_embed(version, installers, withdrawn=False):
         feeds.append(feed)
         if feed == "in-app update":
             lines.append("Available through Composer's in-app update:")
-        for i in members:
+        for i in sorted(members, key=installer_label):
             lines.append(
-                f"**{installer_label(i['name'])}**: "
-                f"[download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
+                f"**{installer_label(i)}**: [download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
             )
-    embed = {
+    head = {
         "author": {"name": "Control4 Composer"},
         "title": f"{version} ({', '.join(feeds)})",
         "color": COMPOSER_COLOR,
-        "description": "\n".join(lines),
     }
+    tail = {}
     if "in-app update" in feeds and not withdrawn:
-        embed["footer"] = {"text": "In-app update links are refreshed automatically"}
-        embed["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return embed
+        tail["footer"] = {"text": "In-app update links are refreshed automatically"}
+        tail["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return fit_embeds(head, lines, tail)
 
 
 def composer_track(state, label, members, message):
@@ -354,9 +409,9 @@ def composer_refresh(webhook, items, just_posted):
         withdrawn = not current
         if withdrawn and not served:
             continue
-        embed = composer_embed(version, card["installers"] + current, withdrawn)
+        embeds = composer_embeds(version, card["installers"] + current, withdrawn)
         try:
-            edit(webhook, card["id"], embed)
+            edit(webhook, card["id"], embeds)
         except Exception as e:
             if getattr(getattr(e, "response", None), "status_code", None) != 404:
                 log(f"composer: editing {version} failed, will retry next poll: {describe(e)}")
@@ -431,13 +486,23 @@ def describe(e):
     # requests errors embed the request URL, and a webhook URL holds its token.
     if isinstance(e, requests.RequestException):
         status = getattr(e.response, "status_code", None)
-        return f"{type(e).__name__} {status}" if status else type(e).__name__
+        if not status:
+            return type(e).__name__
+        reason = ""
+        if 400 <= status < 500:
+            try:
+                body = e.response.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict) and "message" in body:
+                reason = ": " + json.dumps(body, separators=(",", ":"))[:500]
+        return f"{type(e).__name__} {status}{reason}"
     return f"{type(e).__name__}: {e}"
 
 
-def send(method, url, embed, **kwargs):
+def send(method, url, embeds, **kwargs):
     for _ in range(5):
-        r = session.request(method, url, json={"embeds": [embed]}, timeout=30, **kwargs)
+        r = session.request(method, url, json={"embeds": embeds}, timeout=30, **kwargs)
         if r.status_code == 429:
             time.sleep(float(r.json().get("retry_after", 1)) + 0.5)
             continue
@@ -446,13 +511,13 @@ def send(method, url, embed, **kwargs):
     raise RuntimeError("Discord kept rate limiting the webhook")
 
 
-def post(webhook, embed):
+def post(webhook, embeds):
     """Post a card and return the message Discord created."""
-    return send("POST", webhook, embed, params={"wait": "true"}).json()
+    return send("POST", webhook, embeds, params={"wait": "true"}).json()
 
 
-def edit(webhook, message_id, embed):
-    send("PATCH", f"{webhook}/messages/{message_id}", embed)
+def edit(webhook, message_id, embeds):
+    send("PATCH", f"{webhook}/messages/{message_id}", embeds)
 
 
 class Source(NamedTuple):
@@ -560,7 +625,7 @@ def main():
             fetch=composer_items,
             key=composer_key,
             group=lambda i: full_version(i["version"]),
-            embed=lambda members: composer_embed(full_version(members[0]["version"]), members),
+            embed=lambda members: composer_embeds(full_version(members[0]["version"]), members),
             settle=composer_settle,
             track=composer_track,
             refresh=composer_refresh,
@@ -571,7 +636,7 @@ def main():
             fetch=jailbreak_releases,
             key=release_tag,
             group=release_tag,
-            embed=jailbreak_embed,
+            embed=lambda releases: [jailbreak_embed(releases)],
         ),
     ]
     sources = [s for s in sources if s.webhook]
