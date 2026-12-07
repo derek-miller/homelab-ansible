@@ -53,6 +53,9 @@ spec:
               value: email
             - name: GF_DATABASE_WAL
               value: "true"
+            # An info line for every query a rule or panel runs.
+            - name: GF_LOG_FILTERS
+              value: plugin.influxdb:warn,plugin.victoriametrics-logs-datasource:warn
             - name: GF_RENDERING_CALLBACK_URL
               value: http://grafana:3000/
             - name: GF_RENDERING_SERVER_URL
@@ -156,6 +159,9 @@ spec:
           env:
             - name: ENABLE_METRICS
               value: "true"
+            # Its request log holds every health check and each render's renderKey.
+            - name: LOG_LEVEL
+              value: warn
             - name: TZ
               value: America/Chicago
           envFrom:

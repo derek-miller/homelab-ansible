@@ -82,10 +82,13 @@ spec:
                 secretKeyRef:
                   name: admin
                   key: emails
-          readinessProbe:
+          # Each probe is an access-log line, so only a startup probe runs.
+          startupProbe:
             httpGet:
               path: /healthz
               port: http
+            periodSeconds: 2
+            failureThreshold: 150
           volumeMounts:
             - name: data
               mountPath: /data
