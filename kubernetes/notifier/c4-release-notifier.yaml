@@ -42,6 +42,8 @@ spec:
           env:
             - name: TZ
               value: America/Chicago
+            - name: COMPOSER_EXCLUDE_PRODUCTS
+              value: ComposerNext
             - name: COMPOSER_WEBHOOK_URL
               valueFrom:
                 secretKeyRef:

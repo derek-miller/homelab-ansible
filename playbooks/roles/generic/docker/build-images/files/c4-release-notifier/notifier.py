@@ -10,6 +10,14 @@ Two sources, each with its own webhook:
                             per product, and betas are never announced
   jailbreak  GitHub releases of black-ops-drivers/Control4.Jailbreak, keyed on tag
 
+Products named in COMPOSER_EXCLUDE_PRODUCTS, comma-separated and spelt as the
+installer file names spell them (e.g. ComposerNext), are dropped from both
+feeds as they are read, so none of their installers is posted or recorded.
+Taking one off the list announces the catalog's current build of it and its
+installers in the newest RESCAN_NEWEST_VERSIONS installer-feed versions;
+older installer-feed versions scanned while it was excluded are not read
+again.
+
 A release is announced the first time it is seen, not when it compares
 greater than the last one: Composer moved from 4.x to 2026.M.D.build
 numbering, so "newest" is not a stable ordering across the change.
@@ -17,7 +25,9 @@ numbering, so "newest" is not a stable ordering across the change.
 The catalog's download links are signed and expire 6 hours after they are
 issued, so a card with in-app update links is edited every poll with fresh
 ones while the catalog serves its build, and once more to withdraw them when
-it stops. Installer and jailbreak cards are never edited.
+it stops. One whose in-app links are all for excluded products is left as it
+is while the catalog serves its build. Installer and jailbreak cards are never
+edited.
 
 To post a release again, e.g. to test the webhooks, drop it from state and
 wait for the next poll or restart the service:
@@ -48,6 +58,11 @@ JAILBREAK_WEBHOOK_URL = os.environ.get("JAILBREAK_WEBHOOK_URL", "").strip()
 STATE_FILE = os.environ.get("STATE_FILE", "/data/state.json")
 POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL", "1800"))
 ONCE = os.environ.get("ONCE", "false").strip().lower() == "true"
+COMPOSER_EXCLUDE_PRODUCTS = {
+    p.strip().lower()
+    for p in os.environ.get("COMPOSER_EXCLUDE_PRODUCTS", "").split(",")
+    if p.strip()
+}
 
 UPDATES_NS = "http://services.control4.com/updates/v2_0/"
 UPDATES_URL = "https://services.control4.com/Updates2x/v2_0/Updates.asmx"
@@ -62,11 +77,19 @@ RESCAN_NEWEST_VERSIONS = 3
 COMPOSER_COLOR = 0xE6332A
 JAILBREAK_COLOR = 0x24292F
 
+# Discord's limits on one message: each embed's description, the embeds, and
+# their author names, titles, descriptions and footers counted together.
+EMBED_DESCRIPTION_MAX = 4096
+MESSAGE_EMBEDS_MAX = 10
+MESSAGE_TEXT_MAX = 6000
+
+OS_NAMES = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
+
 session = requests.Session()
 jailbreak_cache = {"etag": None, "releases": []}
 # Full versions of the general Composer builds the catalog served this poll,
-# or None if it could not be read.
-catalog_served = {"versions": None}
+# or None if it could not be read, and those of excluded products apart.
+catalog_served = {"versions": None, "excluded": set()}
 
 
 def log(message):
@@ -144,7 +167,7 @@ def composer_packages(version):
     packages = []
     for pkg in root.iter(f"{{{UPDATES_NS}}}Package"):
         name = pkg.findtext(f"{{{UPDATES_NS}}}Name", "")
-        if not name.lower().startswith("composer"):
+        if not name.lower().startswith("composer") or excluded(name):
             continue
         packages.append(
             {
@@ -162,8 +185,9 @@ def composer_installers():
     Every version is scanned on first start. After that only versions not yet
     marked scanned and the newest RESCAN_NEWEST_VERSIONS are, so an installer
     added to a recent version later is still found. A version is marked
-    scanned once every installer it lists is in the posted set, so one whose
-    post failed is fetched again next poll.
+    scanned once every installer it lists, other than those of excluded
+    products, is in the posted set, so one whose post failed is fetched again
+    next poll.
 
     A version whose lookup fails is skipped and fetched again next poll. If
     that happens on first start, the version is recorded in
@@ -229,6 +253,14 @@ def catalog_installers():
         entries.extend(body["data"])
         pages = body["pagination"]["totalPages"]
         page += 1
+    # A .nupkg is one of the in-app updater's own packages, not an installer.
+    general = [
+        e
+        for e in entries
+        if e.get("isBeta") is False
+        and e["filename"].lower().startswith("composer")
+        and not e["filename"].lower().endswith(".nupkg")
+    ]
     items = [
         {
             "name": e["filename"],
@@ -236,9 +268,11 @@ def catalog_installers():
             "size": e["fileSize"],
             "url": e["downloadUrl"],
             "feed": "in-app update",
+            "os": e["metadata"].get("os"),
+            "arch": e["metadata"].get("arch"),
         }
-        for e in entries
-        if e.get("isBeta") is False and e["filename"].lower().startswith("composer")
+        for e in general
+        if not excluded(e["filename"])
     ]
     with locked_state() as s:
         if "composer" in s:
@@ -248,7 +282,11 @@ def catalog_installers():
             quiet = [i for i in items if i["version"] in announced]
             s["composer"] = sorted(set(s["composer"]) | {composer_key(i) for i in quiet})
         s.setdefault("composer_cards", {})
+    excluded_versions = {
+        (e.get("metadata") or {}).get("fullVersion") for e in general if excluded(e["filename"])
+    }
     catalog_served["versions"] = {i["version"] for i in items}
+    catalog_served["excluded"] = excluded_versions - {None}
     return items
 
 
@@ -292,11 +330,66 @@ def composer_key(item):
     return f"{item['version']}/{item['name']}"
 
 
-def installer_label(name):
-    return re.sub(r"^Composer(?=\w)", "Composer ", re.split(r"[-_]", name)[0])
+def composer_product(name):
+    product = re.match(r"Composer(?:[A-Z][a-z]+|[A-Z]+(?![a-z]))?", name)
+    return product.group(0) if product else "Composer"
 
 
-def composer_embed(version, installers, withdrawn=False):
+def excluded(name):
+    return composer_product(name).lower() in COMPOSER_EXCLUDE_PRODUCTS
+
+
+def in_app_products(items):
+    return sorted({composer_product(i["name"]) for i in items if i["feed"] == "in-app update"})
+
+
+def installer_label(item):
+    name = item["name"]
+    if not item.get("os"):
+        return re.sub(r"^Composer(?=\w)", "Composer ", re.split(r"[-_]", name)[0])
+    product = re.sub(r"^Composer(?=\w)", "Composer ", composer_product(name))
+    details = ", ".join(filter(None, [item.get("arch"), os.path.splitext(name)[1]]))
+    return f"{product} for {OS_NAMES.get(item['os'], item['os'])} ({details})"
+
+
+def message_text(embeds):
+    return sum(
+        len(e.get("author", {}).get("name", ""))
+        + len(e.get("title", ""))
+        + len(e.get("description", ""))
+        + len(e.get("footer", {}).get("text", ""))
+        for e in embeds
+    )
+
+
+def fit_embeds(head, lines, tail):
+    """Spread lines over as many embeds as one message allows.
+
+    head (author, title, color) goes on the first embed and tail (footer,
+    timestamp) on the last. Lines that would break Discord's limits are left
+    out, with a closing line saying so, so the message is never refused.
+    """
+    for keep in range(len(lines), -1, -1):
+        shown = lines[:keep]
+        if keep < len(lines):
+            shown.append("Some links were left out to fit Discord's size limit.")
+        chunks = [[]]
+        for line in shown:
+            if chunks[-1] and len("\n".join(chunks[-1] + [line])) > EMBED_DESCRIPTION_MAX:
+                chunks.append([])
+            chunks[-1].append(line)
+        embeds = [{"color": head["color"], "description": "\n".join(c)} for c in chunks]
+        embeds[0] = {**head, **embeds[0]}
+        embeds[-1] = {**embeds[-1], **tail}
+        if (
+            len(embeds) <= MESSAGE_EMBEDS_MAX
+            and all(len(e["description"]) <= EMBED_DESCRIPTION_MAX for e in embeds)
+            and message_text(embeds) <= MESSAGE_TEXT_MAX
+        ):
+            return embeds
+
+
+def composer_embeds(version, installers, withdrawn=False):
     """Build a card; withdrawn replaces its in-app update links with a note."""
     feeds, lines = [], []
     for feed in ("installer", "in-app update"):
@@ -310,21 +403,20 @@ def composer_embed(version, installers, withdrawn=False):
         feeds.append(feed)
         if feed == "in-app update":
             lines.append("Available through Composer's in-app update:")
-        for i in members:
+        for i in sorted(members, key=installer_label):
             lines.append(
-                f"**{installer_label(i['name'])}**: "
-                f"[download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
+                f"**{installer_label(i)}**: [download]({i['url']}) ({i['size'] / 1e6:.0f} MB)"
             )
-    embed = {
+    head = {
         "author": {"name": "Control4 Composer"},
         "title": f"{version} ({', '.join(feeds)})",
         "color": COMPOSER_COLOR,
-        "description": "\n".join(lines),
     }
+    tail = {}
     if "in-app update" in feeds and not withdrawn:
-        embed["footer"] = {"text": "In-app update links are refreshed automatically"}
-        embed["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return embed
+        tail["footer"] = {"text": "In-app update links are refreshed automatically"}
+        tail["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return fit_embeds(head, lines, tail)
 
 
 def composer_track(state, label, members, message):
@@ -332,6 +424,7 @@ def composer_track(state, label, members, message):
         state.setdefault("composer_cards", {})[label] = {
             "id": message["id"],
             "installers": [i for i in members if i["feed"] == "installer"],
+            "products": in_app_products(members),
         }
 
 
@@ -340,8 +433,10 @@ def composer_refresh(webhook, items, just_posted):
 
     A build the catalog still serves gets its current links. One it has
     stopped serving, while it serves some other general build, has its links
-    withdrawn and is no longer tracked. A failed edit is retried next poll; a
-    404 means the card was deleted, so it is dropped without posting again.
+    withdrawn and is no longer tracked. A card whose in-app links are all for
+    excluded products is left as it is while the catalog serves its build. A
+    failed edit is retried next poll; a 404 means the card was deleted, so it
+    is dropped without posting again.
     """
     served = catalog_served["versions"]
     if served is None:
@@ -352,11 +447,14 @@ def composer_refresh(webhook, items, just_posted):
             continue
         current = [i for i in items if i["feed"] == "in-app update" and i["version"] == version]
         withdrawn = not current
-        if withdrawn and not served:
+        hidden = version in catalog_served["excluded"] and all(
+            excluded(p) for p in card.get("products", [])
+        )
+        if withdrawn and (not (served or catalog_served["excluded"]) or hidden):
             continue
-        embed = composer_embed(version, card["installers"] + current, withdrawn)
+        embeds = composer_embeds(version, card["installers"] + current, withdrawn)
         try:
-            edit(webhook, card["id"], embed)
+            edit(webhook, card["id"], embeds)
         except Exception as e:
             if getattr(getattr(e, "response", None), "status_code", None) != 404:
                 log(f"composer: editing {version} failed, will retry next poll: {describe(e)}")
@@ -365,6 +463,10 @@ def composer_refresh(webhook, items, just_posted):
         else:
             if not withdrawn:
                 log(f"composer: refreshed the {version} card")
+                with locked_state() as s:
+                    tracked = s.get("composer_cards", {}).get(version)
+                    if tracked and tracked["id"] == card["id"]:
+                        tracked["products"] = in_app_products(current)
                 continue
             log(f"composer: {version} is no longer offered, withdrew its links")
         with locked_state() as s:
@@ -431,13 +533,23 @@ def describe(e):
     # requests errors embed the request URL, and a webhook URL holds its token.
     if isinstance(e, requests.RequestException):
         status = getattr(e.response, "status_code", None)
-        return f"{type(e).__name__} {status}" if status else type(e).__name__
+        if not status:
+            return type(e).__name__
+        reason = ""
+        if 400 <= status < 500:
+            try:
+                body = e.response.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict) and "message" in body:
+                reason = ": " + json.dumps(body, separators=(",", ":"))[:500]
+        return f"{type(e).__name__} {status}{reason}"
     return f"{type(e).__name__}: {e}"
 
 
-def send(method, url, embed, **kwargs):
+def send(method, url, embeds, **kwargs):
     for _ in range(5):
-        r = session.request(method, url, json={"embeds": [embed]}, timeout=30, **kwargs)
+        r = session.request(method, url, json={"embeds": embeds}, timeout=30, **kwargs)
         if r.status_code == 429:
             time.sleep(float(r.json().get("retry_after", 1)) + 0.5)
             continue
@@ -446,13 +558,13 @@ def send(method, url, embed, **kwargs):
     raise RuntimeError("Discord kept rate limiting the webhook")
 
 
-def post(webhook, embed):
+def post(webhook, embeds):
     """Post a card and return the message Discord created."""
-    return send("POST", webhook, embed, params={"wait": "true"}).json()
+    return send("POST", webhook, embeds, params={"wait": "true"}).json()
 
 
-def edit(webhook, message_id, embed):
-    send("PATCH", f"{webhook}/messages/{message_id}", embed)
+def edit(webhook, message_id, embeds):
+    send("PATCH", f"{webhook}/messages/{message_id}", embeds)
 
 
 class Source(NamedTuple):
@@ -560,7 +672,7 @@ def main():
             fetch=composer_items,
             key=composer_key,
             group=lambda i: full_version(i["version"]),
-            embed=lambda members: composer_embed(full_version(members[0]["version"]), members),
+            embed=lambda members: composer_embeds(full_version(members[0]["version"]), members),
             settle=composer_settle,
             track=composer_track,
             refresh=composer_refresh,
@@ -571,7 +683,7 @@ def main():
             fetch=jailbreak_releases,
             key=release_tag,
             group=release_tag,
-            embed=jailbreak_embed,
+            embed=lambda releases: [jailbreak_embed(releases)],
         ),
     ]
     sources = [s for s in sources if s.webhook]
