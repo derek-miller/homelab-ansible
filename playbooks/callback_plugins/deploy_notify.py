@@ -17,9 +17,11 @@ import atexit
 import getpass
 import json
 import os
+import signal
 import socket
 import subprocess
 import time
+import urllib.error
 import urllib.request
 
 from ansible import context
@@ -49,6 +51,9 @@ COLORS = {
     "interrupted": 0xEA580C,
 }
 TIMEOUT = 10
+# Seconds to wait before each retry of a Discord post; a 429's retry_after wins, capped at RETRY_CAP.
+RETRIES = (2, 5)
+RETRY_CAP = 15
 MAX_FAILURES = 10
 
 
@@ -98,6 +103,7 @@ class CallbackModule(CallbackBase):
         self._finished = False
         self._failures = {}
         self._run = {}
+        self._pid = os.getpid()
         atexit.register(self._on_exit)
 
     # Settings and context
@@ -195,11 +201,25 @@ class CallbackModule(CallbackBase):
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
         body = {"username": USERNAME, "embeds": [embed], "allowed_mentions": {"parse": []}}
-        try:
-            self._request("POST", self._webhook, body)
-        except Exception as e:  # noqa: BLE001
-            # Never echo the URL: it is the webhook's secret.
-            self._display.warning(f"deploy_notify: Discord post failed ({type(e).__name__})")
+        for attempt in range(len(RETRIES) + 1):
+            try:
+                self._request("POST", self._webhook, body)
+                return
+            except Exception as e:  # noqa: BLE001
+                error = e
+                if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429:
+                    break
+                if attempt == len(RETRIES):
+                    break
+                delay = RETRIES[attempt]
+                if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                    try:
+                        delay = float(json.loads(e.read()).get("retry_after", delay))
+                    except Exception:  # noqa: BLE001
+                        pass
+                time.sleep(min(delay, RETRY_CAP))
+        # Never echo the URL: it is the webhook's secret.
+        self._display.warning(f"deploy_notify: Discord post failed ({type(error).__name__})")
 
     def _grafana(self, text, tags, end=False):
         if not (self._grafana_url and self._grafana_token):
@@ -233,7 +253,8 @@ class CallbackModule(CallbackBase):
         return f"{self._playbook} by {run['who']} ({run['where']}), limit {run['limit']}, tags {run['tags']}"
 
     def _finish(self, state, description, extra_fields=()):
-        if self._finished or self._started is None:
+        # Workers are forks of this process and inherit its handlers.
+        if self._finished or self._started is None or os.getpid() != self._pid:
             return
         self._finished = True
         if not (self._webhook or self._grafana_url):
@@ -255,6 +276,7 @@ class CallbackModule(CallbackBase):
             return
         self._started = time.time()
         self._describe_run()
+        self._catch_sigterm()
         self._discord("started", "Hosts in the limit may restart or briefly drop out until it finishes.")
         self._grafana(f"Deploy started: {self._summary()}", self._tags("started"))
 
@@ -289,6 +311,21 @@ class CallbackModule(CallbackBase):
             f"{len(failed)} of {_hosts(len(stats.processed))} failed",
             [{"name": "Failed hosts", "value": _clip("\n".join(lines), 1024), "inline": False}],
         )
+
+    def _catch_sigterm(self):
+        # The task queue manager's own handler re-kills the process with SIGTERM,
+        # which skips atexit, so post the finish first and then hand over to it.
+        previous = signal.getsignal(signal.SIGTERM)
+
+        def handler(signum, frame):
+            self._finish("interrupted", "Terminated before it finished")
+            if callable(previous):
+                previous(signum, frame)
+            else:
+                signal.signal(signum, signal.SIG_DFL)
+                os.kill(os.getpid(), signum)
+
+        signal.signal(signal.SIGTERM, handler)
 
     def _on_exit(self):
         # No stats means the run stopped early: Ctrl-C, or an error that ended ansible-playbook.
