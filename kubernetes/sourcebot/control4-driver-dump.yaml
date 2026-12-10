@@ -19,8 +19,8 @@ spec:
     requests:
       storage: 1Ti
 ---
-# The reindex CronJob would otherwise find a new or updated driver within the hour. This queues
-# the same jobs sourcebot's web app's sync and reindex buttons do, within seconds.
+# Sourcebot otherwise finds a new driver at its daily connection resync and an updated one at
+# its daily reindex. This queues the same jobs its web app's sync and reindex buttons do.
 apiVersion: v1
 kind: ConfigMap
 metadata:
