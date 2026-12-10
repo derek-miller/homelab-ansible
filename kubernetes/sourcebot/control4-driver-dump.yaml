@@ -20,7 +20,7 @@ spec:
       storage: 1Ti
 ---
 # Sourcebot otherwise finds a new driver at its daily connection resync and an updated one at
-# its 6-hourly reindex. This queues the same jobs its web app's sync and reindex buttons do.
+# its daily reindex. This queues the same jobs its web app's sync and reindex buttons do.
 apiVersion: v1
 kind: ConfigMap
 metadata:
