@@ -41,4 +41,26 @@
     state: absent
   notify: reload sshd
 
+- name: stop and disable the scrub timer
+  systemd:
+    name: zfs-scrub-monthly@rpool.timer
+    enabled: no
+    state: stopped
+  failed_when: false
+
+- name: remove the scrub schedule
+  file:
+    path: /etc/systemd/system/zfs-scrub-monthly@rpool.timer.d
+    state: absent
+  notify: reload systemd units
+
+- name: give trim and scrub back to debian's monthly cron
+  community.general.zpool:
+    name: rpool
+    pool_properties:
+      autotrim: "off"
+    filesystem_properties:
+      org.debian:periodic-trim: auto
+      org.debian:periodic-scrub: auto
+
 - include_tasks: lan-watchdog-absent.yml
