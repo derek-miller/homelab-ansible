@@ -34,11 +34,13 @@ metadata:
   name: sourcebot
   namespace: sourcebot
 data:
+  # The reindex CronJob indexes what changed. reindexIntervalMs re-indexes everything, so it is
+  # only a backstop, kept under the week sourcebot holds a finished index job, as its queue needs.
   config.json: |-
     {
       "$schema": "https://raw.githubusercontent.com/sourcebot-dev/sourcebot/main/schemas/v3/index.json",
       "settings": {
-        "reindexIntervalMs": 86400000,
+        "reindexIntervalMs": 518400000,
         "reindexRepoPollingIntervalMs": 60000,
         "resyncConnectionPollingIntervalMs": 60000,
         "maxRepoIndexingJobConcurrency": 4
