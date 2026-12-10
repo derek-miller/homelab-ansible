@@ -38,7 +38,7 @@ data:
     {
       "$schema": "https://raw.githubusercontent.com/sourcebot-dev/sourcebot/main/schemas/v3/index.json",
       "settings": {
-        "reindexIntervalMs": 21600000,
+        "reindexIntervalMs": 86400000,
         "reindexRepoPollingIntervalMs": 60000,
         "resyncConnectionPollingIntervalMs": 60000,
         "maxRepoIndexingJobConcurrency": 4
