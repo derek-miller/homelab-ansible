@@ -494,16 +494,6 @@ spec:
               kubernetes.io/metadata.name: mqtt
           podSelector:
             matchLabels:
-              app: zigbee2mqtt
-      ports:
-        - protocol: TCP
-          port: 8080
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: mqtt
-          podSelector:
-            matchLabels:
               app: node-red
       ports:
         - protocol: TCP
