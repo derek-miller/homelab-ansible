@@ -22,7 +22,9 @@ metadata:
   name: driver-scraper
   namespace: sourcebot
 spec:
-  schedule: "15 5 * * *"
+  # Half an hour before sourcebot's daily reindex. That runs at the time of day reindexIntervalMs
+  # last changed, 17:04 UTC, so changing it moves the reindex and this should follow.
+  schedule: "30 16 * * *"
   timeZone: Etc/UTC
   # A full scrape can run for hours.
   concurrencyPolicy: Forbid
