@@ -1,7 +1,6 @@
 ---
-# Sourcebot's own reindex rebuilds all of some 30,000 repositories while a day's scrape changes a
-# handful, so this indexes just the driver sources whose commit moved, a connection that gained or
-# lost one, and the GitHub repositories at the six hours they had before.
+# Indexes the driver sources whose commit moved, syncs a connection that gained or lost one, and
+# reindexes the GitHub repositories every six hours.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -59,7 +58,6 @@ data:
 
     const globRegex = (pattern) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]+")}$`);
 
-    // Two file reads instead of a git process for each repository.
     const head = async (dir) => {
       try {
         const ref = (await readFile(`${dir}/.git/HEAD`, "utf8")).trim();
