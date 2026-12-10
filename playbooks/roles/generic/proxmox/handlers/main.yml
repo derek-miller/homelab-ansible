@@ -48,3 +48,10 @@
   systemd:
     daemon_reload: yes
   listen: reload systemd units
+
+- name: restart zfs scrub timer
+  systemd:
+    name: zfs-scrub-monthly@rpool.timer
+    state: restarted
+    daemon_reload: yes
+  listen: restart zfs scrub timer

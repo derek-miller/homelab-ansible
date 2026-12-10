@@ -1,0 +1,7 @@
+[Timer]
+OnCalendar=
+OnCalendar={{ proxmox_zfs_scrub_calendar }}
+RandomizedDelaySec=0
+# A missed scrub waits a month rather than running at boot, where every node
+# would start one together after the rack loses power.
+Persistent=false
