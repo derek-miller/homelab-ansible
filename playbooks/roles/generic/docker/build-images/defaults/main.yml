@@ -55,6 +55,13 @@ available_docker_images:
       - c4-release-notifier/requirements.txt
       - c4-release-notifier/notifier.py
     image_name: c4-release-notifier
+  claude-proxy:
+    dockerfile: claude-proxy/Dockerfile
+    build_files:
+      - claude-proxy/package.json
+      - claude-proxy/package-lock.json
+      - claude-proxy/server.mjs
+    image_name: claude-proxy
   gha-runner:
     dockerfile: gha-runner/Dockerfile
     image_name: gha-runner

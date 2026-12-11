@@ -1,0 +1,91 @@
+---
+# Graphiti's sign-in: lets through only requests carrying a Keycloak access token
+# from a member of the graphiti group, which Claude gets by signing in to the
+# graphiti-mcp client, and answers others with a 401 rather than a sign-in page.
+# The realm, the cookie secret, and the document and header that tell Claude where
+# to sign in are in graphiti.vault.yaml. graphiti-mcp is a public client, so the
+# client-secret there is a placeholder: this proxy checks tokens and never signs
+# anyone in.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: oauth2-proxy
+  namespace: graphiti
+spec:
+  interval: 1h
+  url: oci://ghcr.io/oauth2-proxy/charts/oauth2-proxy
+  ref:
+    semver: 10.x
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/oauth2-proxy/manifests/\.github/workflows/.+$
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: oauth2-proxy
+  namespace: graphiti
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: oauth2-proxy
+  valuesFrom:
+    - kind: Secret
+      name: oauth2-proxy-values
+  values:
+    nodeSelector:
+      homelab.local/graphiti: "true"
+    config:
+      existingSecret: oauth2-proxy
+      upstreams:
+        - http://graphiti:8000/
+        - file:///well-known/#/.well-known/
+    extraArgs:
+      provider: keycloak-oidc
+      allowed-group: graphiti
+      # Claude's tokens name the client they were issued to in azp; aud names only Keycloak's account service.
+      oidc-audience-claim: azp
+      skip-jwt-bearer-tokens: true
+      api-route: ^/
+      skip-auth-route: GET=^/\.well-known/oauth-protected-resource
+      reverse-proxy: true
+      silence-ping-logging: true
+    extraVolumes:
+      - name: well-known
+        configMap:
+          name: oauth2-proxy-well-known
+    extraVolumeMounts:
+      - name: well-known
+        mountPath: /well-known
+        readOnly: true
+    deploymentAnnotations:
+      configmap.reloader.stakater.com/reload: oauth2-proxy-well-known
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-edge-traefik-oauth2-proxy
+  namespace: graphiti
+spec:
+  podSelector:
+    matchLabels:
+      app: oauth2-proxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: edge
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 4180

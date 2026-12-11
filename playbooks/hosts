@@ -48,14 +48,14 @@ raspi1
 [docker-build-images]
 rackvm1 docker_images_to_build=openclaw-webhook-proxy,homebridge-cert
 rackvm2 docker_images_to_build=gha-runner
-rackvm3 docker_images_to_build=c4-release-notifier,mqtt-explorer
+rackvm3 docker_images_to_build=c4-release-notifier,mqtt-explorer,claude-proxy
 rackvm4 docker_images_to_build=unifi-collector
 rackvm5 docker_images_to_build=sourcebot,driver-scraper
 
 [node_labels]
 rackvm1  node_labels=identity,edge,webhooks,portainer
 rackvm2  node_labels=home,mqtt,youtrack,registry
-rackvm3  node_labels=media,notifier,firmware,logs
+rackvm3  node_labels=media,notifier,firmware,logs,graphiti
 rackvm4  node_labels=grafana,metrics
 rackvm5  node_labels=sourcebot
 
