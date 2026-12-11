@@ -78,7 +78,11 @@ data:
     import graphiti_mcp_server as server
 
     rules = Path(__file__).with_name("rules.md").read_text().strip()
-    text = f"{rules}\n\nTOOL REFERENCE\n\n{server.GRAPHITI_MCP_INSTRUCTIONS.strip()}\n"
+    precedence = (
+        "Graphiti's own description of its tools follows. Where it differs from the rules above, "
+        "the rules win: leave group_id and group_ids out of every call, and never call clear_graph."
+    )
+    text = f"{rules}\n\nTOOL REFERENCE\n\n{precedence}\n\n{server.GRAPHITI_MCP_INSTRUCTIONS.strip()}\n"
     server.mcp._lowlevel_server.instructions = text
     assert server.mcp.instructions == text
     server.main()
