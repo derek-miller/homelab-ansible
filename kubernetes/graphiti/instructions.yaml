@@ -3,7 +3,7 @@
 # server's own description of its tools. The server takes that text only as a
 # constant, so serve.py, which graphiti.yaml runs in place of its main.py, puts it
 # in before starting the server. serve.py also adds merge_entities, for the
-# gardener in gardener.yaml alone.
+# gardener in gardener.yaml alone, and hides build_communities from every client.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -96,6 +96,9 @@ data:
     # oauth2-proxy replaces any X-Forwarded-User a client sends, and only it can reach this pod.
     MERGE = "merge_entities"
     GARDENER = "gardener"
+    # build_communities holds the server past its liveness probe, and the restart loses every queued
+    # save. No search tool reads communities.
+    COMMUNITIES = "build_communities"
 
 
     async def merge_entities(keep_uuid: str, duplicate_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
@@ -140,19 +143,21 @@ data:
             return server.ErrorResponse(error=f"Error merging entities: {e}")
 
 
-    async def gardener_only(ctx, call_next):
-        if ctx.request is not None and ctx.request.headers.get("x-forwarded-user") == GARDENER:
-            return await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == MERGE:
-            return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {MERGE}")], is_error=True)
+    async def hide_tools(ctx, call_next):
+        hidden = {COMMUNITIES}
+        if ctx.request is None or ctx.request.headers.get("x-forwarded-user") != GARDENER:
+            hidden.add(MERGE)
+        name = (ctx.params or {}).get("name")
+        if ctx.method == "tools/call" and name in hidden:
+            return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")], is_error=True)
         result = await call_next(ctx)
         if ctx.method == "tools/list":
-            result["tools"] = [tool for tool in result["tools"] if tool["name"] != MERGE]
+            result["tools"] = [tool for tool in result["tools"] if tool["name"] not in hidden]
         return result
 
 
     server.mcp.tool()(merge_entities)
-    server.mcp.middleware.append(gardener_only)
+    server.mcp.middleware.append(hide_tools)
 
     if __name__ == "__main__":
         server.main()

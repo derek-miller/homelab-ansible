@@ -23,7 +23,7 @@ const SCHEMA = {
     needs_derek: {
       type: "array",
       items: { type: "string" },
-      description: "Decisions only the user can make, and hands-off articles that look wrong, one line each. Empty when there are none.",
+      description: "Decisions only the user can make, such as a rule in AGENT-A-1, AGENT-A-4 or AGENT-A-5 that looks wrong, one line each. Empty when there are none.",
     },
   },
   required: ["summary", "unverified", "needs_derek"],
