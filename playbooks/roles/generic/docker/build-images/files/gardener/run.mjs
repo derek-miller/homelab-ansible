@@ -8,20 +8,12 @@ const WORK = "/tmp/gardener";
 const TIMEOUT_MS = 110 * 60 * 1000;
 const MAX_TURNS = 400;
 const DISCORD_LIMIT = 2000;
-const WRITE_TOOLS = [
-  "mcp__graphiti__add_memory",
-  "mcp__graphiti__delete_entity_edge",
-  "mcp__graphiti__merge_entities",
-  "mcp__graphiti__build_communities",
-  "mcp__youtrack__create_article",
-  "mcp__youtrack__update_article",
-];
 const SCHEMA = {
   type: "object",
   properties: {
     summary: {
       type: "string",
-      description: "What this run checked and changed (or would change), in plain words for the user, under 1200 characters.",
+      description: "What this run checked and changed, in plain words for the user, under 1200 characters.",
     },
     unverified: {
       type: "array",
@@ -36,12 +28,6 @@ const SCHEMA = {
   },
   required: ["summary", "unverified", "needs_derek"],
 };
-
-const REPORT_ONLY = `
-
-THIS RUN IS REPORT-ONLY
-The tools that change the graph and the knowledge base are switched off for this run. Do every step anyway, and in the summary say what you would have changed.
-`;
 
 const read = (name) => readFileSync(`${CONFIG}/${name}`, "utf8");
 const log = (line) => console.log(`gardener: ${line}`);
@@ -92,7 +78,7 @@ function logEvent(event) {
   }
 }
 
-function runClaude(prompt, editing) {
+function runClaude(prompt) {
   const args = [
     "-p",
     "--output-format=stream-json",
@@ -107,7 +93,6 @@ function runClaude(prompt, editing) {
     `--max-turns=${MAX_TURNS}`,
     `--json-schema=${JSON.stringify(SCHEMA)}`,
   ];
-  if (!editing) args.push(`--disallowedTools=${WRITE_TOOLS.join(",")}`);
   return new Promise((resolve, reject) => {
     const child = spawn("claude", args, { timeout: TIMEOUT_MS, killSignal: "SIGKILL" });
     let result;
@@ -149,21 +134,15 @@ function edits() {
   }
 }
 
-function report(output, editing) {
-  const lines = [
-    editing
-      ? `**Gardener**: ${edits()} changes this run.`
-      : "**Gardener**: report-only run, nothing was changed. Edits turn on from the next run unless you object.",
-    output.summary,
-  ];
+function report(output) {
+  const lines = [`**Gardener**: ${edits()} changes this run.`, output.summary];
   if (output.unverified.length) lines.push("", "**Couldn't verify**", ...output.unverified.map((item) => `- ${item}`));
   if (output.needs_derek.length) lines.push("", "**Needs you**", ...output.needs_derek.map((item) => `- ${item}`));
   return lines.join("\n");
 }
 
 async function main() {
-  const editing = read("mode").trim() === "edit";
-  log(`starting a run in ${editing ? "edit" : "report-only"} mode`);
+  log("starting a run");
   const days = Math.floor((Date.parse(process.env.CLAUDE_TOKEN_EXPIRES) - Date.now()) / 86400000);
   log(`claude token expires in ${days} days`);
 
@@ -175,10 +154,10 @@ async function main() {
   writeFileSync(`${WORK}/mcp.json`, mcp, { mode: 0o600 });
 
   try {
-    const result = await runClaude(read("prompt.md") + (editing ? "" : REPORT_ONLY), editing);
+    const result = await runClaude(read("prompt.md"));
     log(`finished in ${result.num_turns} turns, ${edits()} changes`);
     const output = result.structured_output;
-    await post(report(output, editing), !editing || output.needs_derek.length > 0);
+    await post(report(output), output.needs_derek.length > 0);
     log("run succeeded");
   } catch (error) {
     log(`run failed: ${error.message}`);

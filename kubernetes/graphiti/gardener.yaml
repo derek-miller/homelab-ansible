@@ -1,14 +1,13 @@
 ---
 # The gardener: once a week, Claude checks the graph and the YouTrack knowledge base against the
 # user's own repos, cluster and monitoring, fixes what it can, tidies both, and posts a summary to
-# Discord. Its tokens are in gardener.vault.yaml. mode is "report" (change nothing) or "edit".
+# Discord. Its tokens are in gardener.vault.yaml.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: gardener
   namespace: graphiti
 data:
-  mode: edit
   prompt.md: |
     You are the gardener: a scheduled job that keeps the user's shared memory accurate, organized and complete, so that the user doesn't have to. You run unattended. Nobody answers questions during a run, so decide for yourself and report at the end.
 
