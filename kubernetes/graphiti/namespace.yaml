@@ -18,7 +18,6 @@ spec:
     - Ingress
     - Egress
 ---
-# Neo4j opens no connections of its own, so nothing it might report reaches anywhere.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -82,7 +81,6 @@ spec:
         - protocol: TCP
           port: 53
 ---
-# Claude's API, the embedding model's download and Keycloak; Graphiti itself has nothing to reach outside.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

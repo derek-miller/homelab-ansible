@@ -50,7 +50,7 @@ spec:
         - name: neo4j
           image: neo4j:5-community
           env:
-            # Not NEO4J_PASSWORD: Neo4j would read that as a setting too.
+            # Named DB_ rather than NEO4J_, which Neo4j would read as a setting too.
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
