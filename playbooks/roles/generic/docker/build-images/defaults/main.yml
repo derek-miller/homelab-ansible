@@ -62,6 +62,15 @@ available_docker_images:
       - claude-proxy/package-lock.json
       - claude-proxy/server.mjs
     image_name: claude-proxy
+  gardener:
+    dockerfile: gardener/Dockerfile
+    build_files:
+      - gardener/package.json
+      - gardener/package-lock.json
+      - gardener/kubectl.sh
+      - gardener/run.mjs
+      - gardener/edit-cap.mjs
+    image_name: gardener
   gha-runner:
     dockerfile: gha-runner/Dockerfile
     image_name: gha-runner

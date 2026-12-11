@@ -2,7 +2,8 @@
 # What Graphiti's MCP server tells every client that connects: rules.md, then the
 # server's own description of its tools. The server takes that text only as a
 # constant, so serve.py, which graphiti.yaml runs in place of its main.py, puts it
-# in before starting the server.
+# in before starting the server. serve.py also adds merge_entities, for the
+# gardener in gardener.yaml alone.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -70,12 +71,17 @@ data:
       - Move it under the index's "Retired" child article.
     - Hands off: don't edit articles that set rules for agents (AGENT-A-1 Workflow Guide, AGENT-A-4 Guardrails, AGENT-A-5 GitHub Event Handling) or FL-A-1. Propose changes to the user instead.
     - The never-save and trust rules above apply to articles too.
+    - Follow the "Brain conventions" article in the AGENT project for naming things and filing articles. The gardener keeps it current. If it ever conflicts with these rules, these rules win.
   serve.py: |
     import sys
     from pathlib import Path
 
     sys.path.insert(0, "/app/mcp/src")
     import graphiti_mcp_server as server
+    from graphiti_core.edges import EntityEdge, EpisodicEdge
+    from graphiti_core.nodes import EntityNode, EpisodicNode
+    from graphiti_core.utils.datetime_utils import utc_now
+    from mcp_types import CallToolResult, TextContent
 
     rules = Path(__file__).with_name("rules.md").read_text().strip()
     precedence = (
@@ -85,4 +91,68 @@ data:
     text = f"{rules}\n\nTOOL REFERENCE\n\n{precedence}\n\n{server.GRAPHITI_MCP_INSTRUCTIONS.strip()}\n"
     server.mcp._lowlevel_server.instructions = text
     assert server.mcp.instructions == text
-    server.main()
+
+    # Only the gardener, oauth2-proxy's htpasswd user of that name, sees or may call merge_entities.
+    # oauth2-proxy replaces any X-Forwarded-User a client sends, and only it can reach this pod.
+    MERGE = "merge_entities"
+    GARDENER = "gardener"
+
+
+    async def merge_entities(keep_uuid: str, duplicate_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
+        """Merge a duplicate entity into the entity to keep. The duplicate's facts and episode
+        mentions move to the kept entity, then the duplicate is deleted. This can't be undone.
+
+        Args:
+            keep_uuid: UUID of the entity to keep
+            duplicate_uuid: UUID of the duplicate entity, which is deleted
+        """
+        try:
+            client = await server.graphiti_service.get_client()
+            driver = server._driver_for_group(client, server.config.graphiti.group_id)
+            keep = await EntityNode.get_by_uuid(driver, keep_uuid)
+            duplicate = await EntityNode.get_by_uuid(driver, duplicate_uuid)
+            if keep.uuid == duplicate.uuid:
+                return server.ErrorResponse(error="keep_uuid and duplicate_uuid are the same entity")
+            edges = await EntityEdge.get_by_node_uuid(driver, duplicate.uuid)
+            for edge in edges:
+                await edge.load_fact_embedding(driver)
+            for edge in edges:
+                if edge.source_node_uuid == duplicate.uuid:
+                    edge.source_node_uuid = keep.uuid
+                if edge.target_node_uuid == duplicate.uuid:
+                    edge.target_node_uuid = keep.uuid
+                await edge.save(driver)
+            mentioned = {episode.uuid for episode in await EpisodicNode.get_by_entity_node_uuid(driver, keep.uuid)}
+            for episode in await EpisodicNode.get_by_entity_node_uuid(driver, duplicate.uuid):
+                if episode.uuid not in mentioned:
+                    mention = EpisodicEdge(
+                        source_node_uuid=episode.uuid,
+                        target_node_uuid=keep.uuid,
+                        group_id=keep.group_id,
+                        created_at=utc_now(),
+                    )
+                    await mention.save(driver)
+            await duplicate.delete(driver)
+            return server.SuccessResponse(
+                message=f"Merged {duplicate.name} into {keep.name}: {len(edges)} facts moved"
+            )
+        except Exception as e:
+            return server.ErrorResponse(error=f"Error merging entities: {e}")
+
+
+    async def gardener_only(ctx, call_next):
+        if ctx.request is not None and ctx.request.headers.get("x-forwarded-user") == GARDENER:
+            return await call_next(ctx)
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == MERGE:
+            return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {MERGE}")], is_error=True)
+        result = await call_next(ctx)
+        if ctx.method == "tools/list":
+            result["tools"] = [tool for tool in result["tools"] if tool["name"] != MERGE]
+        return result
+
+
+    server.mcp.tool()(merge_entities)
+    server.mcp.middleware.append(gardener_only)
+
+    if __name__ == "__main__":
+        server.main()
