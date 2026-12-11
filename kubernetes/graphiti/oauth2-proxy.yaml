@@ -5,7 +5,9 @@
 # The realm, the cookie secret, and the document and header that tell Claude where
 # to sign in are in graphiti.vault.yaml. graphiti-mcp is a public client, so the
 # client-secret there is a placeholder: this proxy checks tokens and never signs
-# anyone in.
+# anyone in. OpenClaw, which can't sign in to Keycloak, gets in instead as the
+# openclaw user of the htpasswd file in graphiti.vault.yaml, by Basic auth, and is
+# placed in the graphiti group.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -52,6 +54,9 @@ spec:
       # Claude's tokens name the client they were issued to in azp; aud names only Keycloak's account service.
       oidc-audience-claim: azp
       skip-jwt-bearer-tokens: true
+      htpasswd-file: /htpasswd/users
+      htpasswd-user-group: graphiti
+      display-htpasswd-form: false
       api-route: ^/
       skip-auth-route: GET=^/\.well-known/oauth-protected-resource
       reverse-proxy: true
@@ -60,12 +65,19 @@ spec:
       - name: well-known
         configMap:
           name: oauth2-proxy-well-known
+      - name: htpasswd
+        secret:
+          secretName: oauth2-proxy-htpasswd
     extraVolumeMounts:
       - name: well-known
         mountPath: /well-known
         readOnly: true
+      - name: htpasswd
+        mountPath: /htpasswd
+        readOnly: true
     deploymentAnnotations:
       configmap.reloader.stakater.com/reload: oauth2-proxy-well-known
+      secret.reloader.stakater.com/reload: oauth2-proxy-htpasswd
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
