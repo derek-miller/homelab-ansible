@@ -1,0 +1,154 @@
+---
+# The Graphiti MCP server. It has no sign-in of its own, so its route, in
+# graphiti.vault.yaml, goes through the Keycloak check in oauth2-proxy.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graphiti
+  namespace: graphiti
+data:
+  config.yaml: |
+    server:
+      transport: http
+      host: 0.0.0.0
+      port: 8000
+    llm:
+      provider: openai
+      # claude-proxy runs the model its CLAUDE_MODEL names, whatever this says.
+      model: haiku
+      max_tokens: 8192
+      structured_output_mode: json_schema
+      providers:
+        openai:
+          api_key: ${CLAUDE_PROXY_KEY}
+          api_url: http://claude-proxy:8080/v1
+    embedder:
+      provider: openai
+      model: embeddinggemma
+      dimensions: 768
+      providers:
+        openai:
+          api_key: ${EMBEDDINGS_KEY}
+          api_url: http://embeddings:8080/v1
+    database:
+      provider: neo4j
+      providers:
+        neo4j:
+          uri: bolt://neo4j:7687
+          username: neo4j
+          password: ${NEO4J_PASSWORD}
+          database: neo4j
+    graphiti:
+      group_id: main
+      user_id: mcp_user
+      entity_types:
+        - name: Preference
+          description: User preferences, choices, opinions, or selections (PRIORITIZE over most other types except User/Assistant)
+        - name: Requirement
+          description: Specific needs, features, or functionality that must be fulfilled
+        - name: Procedure
+          description: Standard operating procedures and sequential instructions
+        - name: Location
+          description: Physical or virtual places where activities occur
+        - name: Event
+          description: Time-bound activities, occurrences, or experiences
+        - name: Organization
+          description: Companies, institutions, groups, or formal entities
+        - name: Document
+          description: Information content in various forms (books, articles, reports, etc.)
+        - name: Topic
+          description: Subject of conversation, interest, or knowledge domain (use as last resort)
+        - name: Object
+          description: Physical items, tools, devices, or possessions (use as last resort)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graphiti
+  namespace: graphiti
+  annotations:
+    configmap.reloader.stakater.com/reload: graphiti
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: graphiti
+  template:
+    metadata:
+      labels:
+        app: graphiti
+    spec:
+      nodeSelector:
+        homelab.local/graphiti: "true"
+      containers:
+        - name: graphiti
+          image: zepai/knowledge-graph-mcp:standalone
+          command: [uv, run, --no-sync, main.py, --config, /etc/graphiti/config.yaml]
+          env:
+            - name: NEO4J_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: neo4j
+                  key: password
+            - name: CLAUDE_PROXY_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: claude-proxy
+                  key: api-key
+            - name: EMBEDDINGS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: embeddings
+                  key: api-key
+            # Episodes it works on at once; each makes several claude-proxy calls.
+            - name: SEMAPHORE_LIMIT
+              value: "2"
+            - name: GRAPHITI_TELEMETRY_ENABLED
+              value: "false"
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: HF_HUB_DISABLE_TELEMETRY
+              value: "1"
+            - name: UV_OFFLINE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /etc/graphiti
+      volumes:
+        - name: config
+          configMap:
+            name: graphiti
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graphiti
+  namespace: graphiti
+spec:
+  selector:
+    app: graphiti
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

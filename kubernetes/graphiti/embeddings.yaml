@@ -1,0 +1,105 @@
+---
+# Turns text into the vectors Graphiti searches by, with EmbeddingGemma. Its key is
+# in graphiti.vault.yaml.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models
+  namespace: graphiti
+  annotations:
+    # Downloaded again when missing.
+    k8up.io/backup: "false"
+spec:
+  storageClassName: local-retain
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embeddings
+  namespace: graphiti
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: embeddings
+  template:
+    metadata:
+      labels:
+        app: embeddings
+    spec:
+      nodeSelector:
+        homelab.local/graphiti: "true"
+      containers:
+        - name: embeddings
+          image: ghcr.io/ggml-org/llama.cpp:server
+          args:
+            - --hf-repo
+            - ggml-org/embeddinggemma-300M-GGUF:Q8_0
+            - --embeddings
+            - --alias
+            - embeddinggemma
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            # EmbeddingGemma reads up to 2048 tokens, and a text must fit one batch.
+            - --ctx-size
+            - "2048"
+            - --batch-size
+            - "2048"
+            - --ubatch-size
+            - "2048"
+          env:
+            - name: LLAMA_CACHE
+              value: /models
+            - name: LLAMA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: embeddings
+                  key: api-key
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embeddings
+  namespace: graphiti
+spec:
+  selector:
+    app: embeddings
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

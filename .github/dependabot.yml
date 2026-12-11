@@ -18,7 +18,9 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directory: /playbooks/roles/generic/docker/build-images/files/openclaw-webhook-proxy
+    directories:
+      - /playbooks/roles/generic/docker/build-images/files/claude-proxy
+      - /playbooks/roles/generic/docker/build-images/files/openclaw-webhook-proxy
     schedule:
       interval: weekly
     cooldown:
