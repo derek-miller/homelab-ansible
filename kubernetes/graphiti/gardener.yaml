@@ -240,11 +240,18 @@ kind: CronJob
 metadata:
   name: gardener
   namespace: graphiti
+  # Reloader reloads every workload by default, which for a CronJob starts a run and reruns each
+  # Job it keeps whenever the gardener's ConfigMap or Secret changes.
+  annotations:
+    reloader.stakater.com/auto: "false"
 spec:
   schedule: "0 3 * * 1"
   timeZone: America/Chicago
   concurrencyPolicy: Forbid
   jobTemplate:
+    metadata:
+      annotations:
+        reloader.stakater.com/auto: "false"
     spec:
       # A retry would redo the run's changes.
       backoffLimit: 0
