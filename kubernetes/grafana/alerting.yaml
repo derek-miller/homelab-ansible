@@ -2171,6 +2171,97 @@ data:
                 description: '{{ $labels.host }} CPU temperature has averaged above 80C (Pi soft-throttle point) for at least 15 minutes; clears below 75C'
                 summary: '{{ $labels.host }} CPU running hot'
               isPaused: false
+        - orgId: 1
+          name: brain
+          folder: Alerting
+          interval: 10m
+          rules:
+            - uid: gardener-overdue
+              title: Gardener Overdue
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 691200
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:8d {kubernetes.pod_namespace="graphiti",kubernetes.container_name="gardener"} "gardener: run succeeded" | stats count() as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 1
+                            type: lt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: Alerting
+              execErrState: Error
+              for: 10m
+              annotations:
+                description: No run of the gardener, the weekly job that checks the brain, has succeeded in 8 days. A run that failed posted why to the brain channel; one that never started or never ended shows in `sudo k3s kubectl -n graphiti get cronjob,jobs` and its pod's log.
+                summary: The gardener hasn't finished a run in 8 days
+              isPaused: false
+            - uid: claude-token-expiring
+              title: Claude Token Expiring
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 691200
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:8d {kubernetes.pod_namespace="graphiti",kubernetes.container_name="gardener"} "claude token expires in" | extract "claude token expires in <days> days" | stats min(days) as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 30
+                            type: lt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 10m
+              annotations:
+                description: The Claude subscription token that claude-proxy and the gardener share runs out in {{ $values.A.Value }} days, and then Graphiti can't save and the gardener can't run. Make a new one with `claude setup-token`, put it in the claude-proxy Secret in graphiti.vault.yaml, and set CLAUDE_TOKEN_EXPIRES in gardener.yaml to a year from then.
+                summary: Graphiti's Claude token runs out in {{ $values.A.Value }} days
+              isPaused: false
   notifications.yaml: |
     apiVersion: 1
     contactPoints:

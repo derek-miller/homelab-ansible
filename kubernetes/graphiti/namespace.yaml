@@ -28,7 +28,7 @@ spec:
     matchExpressions:
       - key: app
         operator: NotIn
-        values: [neo4j]
+        values: [neo4j, graphiti]
   policyTypes:
     - Ingress
     - Egress
@@ -52,6 +52,32 @@ spec:
     - Ingress
   ingress:
     - from:
+        - podSelector: {}
+---
+# Only oauth2-proxy may reach Graphiti, so the user it names in X-Forwarded-User is the one
+# that signed in; serve.py in instructions.yaml relies on that.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-graphiti
+  namespace: graphiti
+spec:
+  podSelector:
+    matchLabels:
+      app: graphiti
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: oauth2-proxy
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
         - podSelector: {}
 ---
 apiVersion: networking.k8s.io/v1
@@ -91,7 +117,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [claude-proxy, embeddings, oauth2-proxy]
+        values: [claude-proxy, embeddings, oauth2-proxy, gardener]
   policyTypes:
     - Egress
   egress:
