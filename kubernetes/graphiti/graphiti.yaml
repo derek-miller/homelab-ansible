@@ -67,7 +67,7 @@ metadata:
   name: graphiti
   namespace: graphiti
   annotations:
-    configmap.reloader.stakater.com/reload: graphiti
+    configmap.reloader.stakater.com/reload: graphiti,instructions
 spec:
   replicas: 1
   strategy:
@@ -85,7 +85,7 @@ spec:
       containers:
         - name: graphiti
           image: zepai/knowledge-graph-mcp:standalone
-          command: [uv, run, --no-sync, main.py, --config, /etc/graphiti/config.yaml]
+          command: [uv, run, --no-sync, python, /etc/graphiti-instructions/serve.py, --config, /etc/graphiti/config.yaml]
           env:
             - name: NEO4J_PASSWORD
               valueFrom:
@@ -135,10 +135,15 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/graphiti
+            - name: instructions
+              mountPath: /etc/graphiti-instructions
       volumes:
         - name: config
           configMap:
             name: graphiti
+        - name: instructions
+          configMap:
+            name: instructions
 ---
 apiVersion: v1
 kind: Service
