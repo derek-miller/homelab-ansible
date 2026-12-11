@@ -1,0 +1,14 @@
+---
+- name: ensure /etc/apt/keyrings exists
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+
+# deb822_repository saves a key it downloads to this same path, so a repository
+# pointed here keeps an unchanged .sources file.
+- name: install the {{ apt_keyring }} apt key
+  copy:
+    src: "{{ apt_keyring }}"
+    dest: /etc/apt/keyrings/{{ apt_keyring }}
+    mode: '0644'
