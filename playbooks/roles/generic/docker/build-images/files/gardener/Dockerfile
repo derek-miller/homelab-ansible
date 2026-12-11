@@ -1,5 +1,10 @@
 FROM node:24-slim
 
+# The MCP servers check GitHub's certificate against the system's store, which the slim image lacks.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 ADD https://dl.k8s.io/release/v1.37.3/bin/linux/amd64/kubectl /tmp/kubectl
 ADD https://github.com/github/github-mcp-server/releases/download/v2.3.0/github-mcp-server_Linux_x86_64.tar.gz /tmp/github-mcp-server.tar.gz
 ADD https://github.com/grafana/mcp-grafana/releases/download/v2.7.0/mcp-grafana_Linux_x86_64.tar.gz /tmp/mcp-grafana.tar.gz
