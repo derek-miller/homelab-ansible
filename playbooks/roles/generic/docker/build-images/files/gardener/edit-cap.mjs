@@ -14,9 +14,12 @@ function deny(reason) {
   process.exit(0);
 }
 
-const article = String(call.tool_input.articleId ?? "").toUpperCase();
-if (call.tool_name === "mcp__youtrack__update_article" && handsOff.includes(article)) {
-  deny(`${article} is hands-off. Put the change you would make in needs_derek instead.`);
+const input = call.tool_input;
+const article = String(input.articleId ?? "").toUpperCase();
+const setFields = Object.keys(input).filter((key) => input[key] != null && !(key === "append" && input[key] === false));
+const moveOnly = Boolean(input.parentArticleId) && setFields.every((key) => key === "articleId" || key === "parentArticleId");
+if (call.tool_name === "mcp__youtrack__update_article" && handsOff.includes(article) && !moveOnly) {
+  deny(`${article} is hands-off: you may only set its parentArticleId. Put any other change in needs_derek instead.`);
 }
 let made = 0;
 try {

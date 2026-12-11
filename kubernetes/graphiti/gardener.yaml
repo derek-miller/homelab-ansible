@@ -47,7 +47,7 @@ data:
     Don't save facts about your own runs. The summary is their record.
 
     HANDS OFF
-    Never edit AGENT-A-1, AGENT-A-4, AGENT-A-5 or FL-A-1. If one looks wrong, say what and why in needs_derek.
+    Never change the title or text of AGENT-A-1, AGENT-A-4, AGENT-A-5 or FL-A-1. You may file them under their project's index by setting parentArticleId alone, in a call with no summary or content. If one looks wrong, say what and why in needs_derek.
 
     SUMMARY
     Finish with the structured summary, in plain words, short. Name articles by ID and title. needs_derek mentions the user in Discord, so put something there only when the user must decide or act. Everything else goes in summary or unverified.
