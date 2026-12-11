@@ -146,14 +146,13 @@ async function main() {
   const days = Math.floor((Date.parse(process.env.CLAUDE_TOKEN_EXPIRES) - Date.now()) / 86400000);
   log(`claude token expires in ${days} days`);
 
-  mkdirSync(WORK, { recursive: true, mode: 0o700 });
-  const mcp = read("mcp.json").replace(/\$\{(\w+)\}/g, (_, name) => {
-    if (process.env[name] === undefined) throw new Error(`mcp.json names ${name}, which isn't set`);
-    return JSON.stringify(process.env[name]).slice(1, -1);
-  });
-  writeFileSync(`${WORK}/mcp.json`, mcp, { mode: 0o600 });
-
   try {
+    mkdirSync(WORK, { recursive: true, mode: 0o700 });
+    const mcp = read("mcp.json").replace(/\$\{(\w+)\}/g, (_, name) => {
+      if (process.env[name] === undefined) throw new Error(`mcp.json names ${name}, which isn't set`);
+      return JSON.stringify(process.env[name]).slice(1, -1);
+    });
+    writeFileSync(`${WORK}/mcp.json`, mcp, { mode: 0o600 });
     const result = await runClaude(read("prompt.md"));
     log(`finished in ${result.num_turns} turns, ${edits()} changes`);
     const output = result.structured_output;
