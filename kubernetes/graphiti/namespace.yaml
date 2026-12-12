@@ -117,7 +117,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [claude-proxy, embeddings, oauth2-proxy, gardener]
+        values: [graphiti, claude-proxy, embeddings, oauth2-proxy, gardener]
   policyTypes:
     - Egress
   egress:

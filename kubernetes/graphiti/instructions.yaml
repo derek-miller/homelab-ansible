@@ -3,7 +3,8 @@
 # server's own description of its tools. The server takes that text only as a
 # constant, so serve.py, which graphiti.yaml runs in place of its main.py, puts it
 # in before starting the server. serve.py also adds merge_entities, for the
-# gardener in gardener.yaml alone, and hides build_communities from every client.
+# gardener in gardener.yaml alone, hides build_communities from every client, and
+# has Graphiti's Anthropic client ask Claude for structured output.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -77,8 +78,11 @@ data:
     from pathlib import Path
 
     sys.path.insert(0, "/app/mcp/src")
+    import anthropic
     import graphiti_mcp_server as server
     from graphiti_core.edges import EntityEdge, EpisodicEdge
+    from graphiti_core.llm_client.anthropic_client import AnthropicClient
+    from graphiti_core.llm_client.errors import RateLimitError, RefusalError
     from graphiti_core.nodes import EntityNode, EpisodicNode
     from graphiti_core.utils.datetime_utils import utc_now
     from mcp_types import CallToolResult, TextContent
@@ -99,6 +103,7 @@ data:
     # build_communities holds the server past its liveness probe, and the restart loses every queued
     # save. No search tool reads communities.
     COMMUNITIES = "build_communities"
+    EFFORT = "medium"
 
 
     async def merge_entities(keep_uuid: str, duplicate_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
@@ -156,6 +161,34 @@ data:
         return result
 
 
+    # Graphiti's client forces a call to a tool to get JSON back, which Claude Sonnet 5.5 refuses.
+    async def structured_response(self, messages, response_model=None, max_tokens=None, model_size=None, *, model=None):
+        model = model or self.model
+        request = {
+            "model": model,
+            "max_tokens": self._resolve_max_tokens(max_tokens, model),
+            "system": messages[0].content,
+            "messages": [{"role": m.role, "content": m.content} for m in messages[1:]],
+            "output_config": {"effort": EFFORT},
+        }
+        try:
+            if response_model is None:
+                result = await self.client.messages.create(**request)
+            else:
+                result = await self.client.messages.parse(output_format=response_model, **request)
+        except anthropic.RateLimitError as e:
+            raise RateLimitError(str(e)) from e
+        if result.stop_reason == "refusal":
+            raise RefusalError(f"{model} declined to answer")
+        if response_model is None:
+            output = self._extract_json_from_text(next(block.text for block in result.content if block.type == "text"))
+        else:
+            output = result.parsed_output.model_dump(mode="json")
+        return output, result.usage.input_tokens, result.usage.output_tokens
+
+
+    assert callable(AnthropicClient.__dict__.get("_generate_response"))
+    AnthropicClient._generate_response = structured_response
     server.mcp.tool()(merge_entities)
     server.mcp.middleware.append(hide_tools)
 

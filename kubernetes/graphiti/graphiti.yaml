@@ -13,15 +13,12 @@ data:
       host: 0.0.0.0
       port: 8000
     llm:
-      provider: openai
-      # claude-proxy runs the model its CLAUDE_MODEL names, whatever this says.
-      model: haiku
-      max_tokens: 8192
-      structured_output_mode: json_schema
+      provider: anthropic
+      model: claude-sonnet-5-5
+      max_tokens: 16000
       providers:
-        openai:
-          api_key: ${CLAUDE_PROXY_KEY}
-          api_url: http://claude-proxy:8080/v1
+        anthropic:
+          api_key: ${ANTHROPIC_API_KEY}
     embedder:
       provider: openai
       model: embeddinggemma
@@ -92,19 +89,19 @@ spec:
                 secretKeyRef:
                   name: neo4j
                   key: password
-            - name: CLAUDE_PROXY_KEY
+            - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: claude-proxy
+                  name: claude-api
                   key: api-key
             - name: EMBEDDINGS_KEY
               valueFrom:
                 secretKeyRef:
                   name: embeddings
                   key: api-key
-            # Episodes it works on at once; each makes several claude-proxy calls.
+            # Model calls it makes at once. The API key allows far more.
             - name: SEMAPHORE_LIMIT
-              value: "2"
+              value: "10"
             - name: GRAPHITI_TELEMETRY_ENABLED
               value: "false"
             - name: HF_HUB_OFFLINE
