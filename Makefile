@@ -57,8 +57,8 @@ $(git_hook):
 	ln -sf ../../hooks/pre-commit $@
 
 .PHONY: init
-init:
-	pip install -i $(PIP_INDEX_URL) -U setuptools pip wheel pip-tools
+init: requirements-init.txt
+	pip install -i $(PIP_INDEX_URL) --require-hashes -r requirements-init.txt
 
 requirements_locks := $(patsubst ./%.in,%.txt,$(shell find . \( -path './.*' -o -path ./playbooks/collections -o -path ./playbooks/roles/galaxy \) -prune \
 	-o -name requirements.in -print))
@@ -82,6 +82,9 @@ pip_compile = pip-compile -i $(PIP_INDEX_URL) --no-strip-extras --generate-hashe
 
 $(requirements_locks): %.txt: %.in
 	$(pip_compile) $< -o $@
+
+requirements-init.txt: requirements-init.in
+	$(pip_compile) --allow-unsafe $< -o $@
 
 .PHONY: lint
 lint:

@@ -1,4 +1,6 @@
 ---
 roles:
-  - src: geerlingguy.docker
+  - src: https://github.com/geerlingguy/ansible-role-docker.git
+    scm: git
+    version: 5daab495728fb2b6fa35613039bd26b4034cf414  # 8.0.1
     name: galaxy/docker
