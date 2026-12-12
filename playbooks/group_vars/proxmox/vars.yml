@@ -52,12 +52,12 @@ proxmox_influxdb_token: !vault |
 
 proxmox_api_token_secret: !vault |
   $ANSIBLE_VAULT;1.1;AES256
-  31643965393365303732363265346137663264646164663834366630633537366438356131633261
-  3435643431343366386430633862656630656631623439640a613034326231303363373531646436
-  33336666353465346537373734336365633961613537343234623432373332633562336462646530
-  6466333533333834370a333430646361343133376261383564376164396532633031656139393232
-  66353639353864633939336562366261343634643730393239373761666236326532356162643963
-  6265396436363033333933656639323637386566376665323235
+  66666161643665633633333866636333393462396463393064386263306633383962646163653939
+  3235386636343235663466306233303365623639643937320a383639316366616439613966373734
+  37373630303164656265663162393034393536363962396138363937666566336665316633656234
+  6464343332383630340a626362333865313837306435366565636565313237653235643433623036
+  38353665616233626162373965326138663164633331323735346338303365313966613962313563
+  3931646262313766343236383761633265393261353030323830
 
 proxmox_api_host: !vault |
   $ANSIBLE_VAULT;1.1;AES256
@@ -72,6 +72,9 @@ proxmox_api_token_id: ansible
 proxmox_guest_ssh_keys: |
   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMNxxAEcT71BAXlVhmi76gjI26BkXwjAgcLaPLIMI+i8 dmiller
 
+proxmox_root_ssh_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMNxxAEcT71BAXlVhmi76gjI26BkXwjAgcLaPLIMI+i8 dmiller
+
 proxmox_guest_image_url: https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
 proxmox_guest_image_path: /var/lib/vz/template/cache/debian-13-genericcloud-amd64.qcow2
 proxmox_guest_template_vmid: "{{ 9000 + proxmox_nodeid }}"
@@ -80,12 +83,14 @@ proxmox_guest_storage: local-zfs
 proxmox_guest_template_cores: 2
 proxmox_guest_template_memory: 2048
 
-proxmox_guests: >-
+proxmox_inventory_guests: >-
   {%- set out = [] -%}
   {%- for h in groups['proxmox_guests'] | sort -%}
   {%- set _ = out.append(hostvars[h].proxmox_guest | combine({'name': h})) -%}
   {%- endfor -%}
   {{ out }}
+
+proxmox_guests: "{{ proxmox_inventory_guests }}"
 
 proxmox_cluster_name: homelab
 proxmox_domain: localdomain
@@ -122,6 +127,41 @@ proxmox_acls:
       6534653939633363380a316532363032663731386435653766363165653461363738346334623566
       66326139646462336430303635326138396361373663633565626238366630343736
     propagate: 1
+
+proxmox_roles:
+  - roleid: Provisioner
+    privs: [VM.Allocate, VM.Audit, VM.Config.CPU, VM.Config.Cloudinit, VM.Config.Memory, VM.Config.Options]
+
+# What proxmox-guest's clone and config calls need: the template each guest is
+# cloned from, the guest itself, and the storage and bridge the clone lands on.
+# The inventory's guests are always included, because the cluster scope revokes
+# any grant missing here and a throwaway run passes its own proxmox_guests.
+proxmox_api_token_acls: >-
+  {%- set guests = proxmox_inventory_guests
+        + (proxmox_guests
+           | rejectattr('vmid', 'in', proxmox_inventory_guests | map(attribute='vmid') | list)
+           | list) -%}
+  {%- set out = [
+        {'path': '/storage/' ~ proxmox_guest_storage, 'roleid': 'PVEDatastoreUser'},
+        {'path': '/sdn/zones/localnetwork/vmbr0', 'roleid': 'PVESDNUser'},
+      ] -%}
+  {%- for node in guests | map(attribute='node') | unique | sort -%}
+  {%- set _ = out.append({'path': '/vms/' ~ hostvars[node].proxmox_guest_template_vmid,
+                          'roleid': 'PVETemplateUser'}) -%}
+  {%- endfor -%}
+  {%- for g in guests -%}
+  {%- set _ = out.append({'path': '/vms/' ~ g.vmid, 'roleid': 'Provisioner'}) -%}
+  {%- endfor -%}
+  {{ out }}
+
+proxmox_firewall_management:
+  - !vault |
+      $ANSIBLE_VAULT;1.1;AES256
+      38623237623766633532663762613830333132386631343065666338616339313433396134316433
+      6434633132343961363439366464396337306535353935320a663666303532303663653062636536
+      32316139303638633933393465656565363864393164306537393432306530393534316261353363
+      6636306264343064320a386538613930613030303139393130336234383063393262313466333134
+      6461
 
 proxmox_storages:
   - id: local
