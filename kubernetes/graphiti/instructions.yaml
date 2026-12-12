@@ -4,7 +4,7 @@
 # constant, so serve.py, which graphiti.yaml runs in place of its main.py, puts it
 # in before starting the server. serve.py also adds merge_entities, for the
 # gardener in gardener.yaml alone, hides build_communities from every client, and
-# dates a save that has no reference_time when it arrives, not when it is processed.
+# keeps each queued save in Neo4j, dated when it arrives, until it is processed.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -77,12 +77,14 @@ data:
   serve.py: |
     import inspect
     import sys
+    from contextvars import ContextVar
     from pathlib import Path
+    from uuid import uuid4
 
     sys.path.insert(0, "/app/mcp/src")
     import graphiti_mcp_server as server
     from graphiti_core.edges import EntityEdge, EpisodicEdge
-    from graphiti_core.nodes import EntityNode, EpisodicNode
+    from graphiti_core.nodes import EntityNode, EpisodeType, EpisodicNode
     from graphiti_core.utils.datetime_utils import utc_now
     from mcp_types import CallToolResult, TextContent
     from services.queue_service import QueueService
@@ -100,8 +102,8 @@ data:
     # oauth2-proxy replaces any X-Forwarded-User a client sends, and only it can reach this pod.
     MERGE = "merge_entities"
     GARDENER = "gardener"
-    # build_communities holds the server past its liveness probe, and the restart loses every queued
-    # save. No search tool reads communities.
+    # build_communities holds the server past its liveness probe, which restarts it. No search tool
+    # reads communities.
     COMMUNITIES = "build_communities"
 
 
@@ -160,16 +162,102 @@ data:
         return result
 
 
-    # The queue dates a save that has no reference_time when it processes it, hours late behind a long queue.
-    queue_add_episode = QueueService.add_episode
+    # Graphiti's queue lives in memory and dates a save without reference_time when it processes it.
+    # Each save is dated on arrival and kept as a QueuedSave node until it is processed. At startup
+    # the saves left, failed ones included, are queued again, oldest first.
+    QUEUE_ADD = QueueService.add_episode
+    QUEUE_TASK = QueueService.add_episode_task
+    QUEUE_INIT = QueueService.initialize
+    KEPT = {
+        "group_id", "name", "content", "source_description", "uuid", "reference_time", "excluded_entity_types",
+        "previous_episode_uuids", "custom_extraction_instructions", "update_communities", "saga",
+        "saga_previous_episode_uuid",
+    }
+    queued_save = ContextVar("queued_save", default=None)
 
 
-    async def add_episode_dated_on_arrival(self, *args, reference_time=None, **kwargs):
-        return await queue_add_episode(self, *args, reference_time=reference_time or utc_now(), **kwargs)
+    async def forget_save(driver, queued_id):
+        await driver.execute_query("MATCH (q:QueuedSave {id: $id}) DELETE q", params={"id": queued_id})
 
 
-    assert "reference_time" in inspect.signature(queue_add_episode).parameters
-    QueueService.add_episode = add_episode_dated_on_arrival
+    async def add_episode_kept(
+        self, *, episode_type, entity_types, edge_types=None, edge_type_map=None, queued_id=None, **save
+    ):
+        save["reference_time"] = save.get("reference_time") or utc_now()
+        if queued_id is None:
+            queued_id = str(uuid4())
+            await self._graphiti_client.driver.execute_query(
+                "CREATE (q:QueuedSave {id: $id, queued_at: $at, source: $source}) SET q += $save",
+                params={"id": queued_id, "at": utc_now(), "source": episode_type.name, "save": save},
+            )
+        token = queued_save.set(queued_id)
+        try:
+            return await QUEUE_ADD(
+                self,
+                episode_type=episode_type,
+                entity_types=entity_types,
+                edge_types=edge_types,
+                edge_type_map=edge_type_map,
+                **save,
+            )
+        finally:
+            queued_save.reset(token)
+
+
+    async def add_episode_task_kept(self, group_id, process_func):
+        queued_id = queued_save.get()
+        if queued_id is None:
+            return await QUEUE_TASK(self, group_id, process_func)
+
+        async def process_then_forget():
+            await process_func()
+            await forget_save(self._graphiti_client.driver, queued_id)
+
+        return await QUEUE_TASK(self, group_id, process_then_forget)
+
+
+    async def initialize_and_requeue(self, graphiti_client):
+        await QUEUE_INIT(self, graphiti_client)
+        # A save processed just before a restart, but not yet forgotten, already has its episode.
+        records, _, _ = await graphiti_client.driver.execute_query(
+            "MATCH (q:QueuedSave) "
+            "OPTIONAL MATCH (e:Episodic {group_id: q.group_id, name: q.name, content: q.content}) "
+            "WHERE e.created_at >= q.queued_at "
+            "WITH q, count(e) > 0 AS done ORDER BY q.queued_at "
+            "RETURN q {.*} AS save, done"
+        )
+        requeued = 0
+        for record in records:
+            save = dict(record["save"])
+            queued_id = save.pop("id")
+            if record["done"]:
+                await forget_save(graphiti_client.driver, queued_id)
+                continue
+            del save["queued_at"]
+            source = save.pop("source")
+            save["reference_time"] = save["reference_time"].to_native()
+            save.setdefault("uuid", None)
+            await self.add_episode(
+                queued_id=queued_id,
+                episode_type=EpisodeType[source],
+                entity_types=server.graphiti_service.entity_types,
+                edge_types=server.graphiti_service.edge_types,
+                edge_type_map=server.graphiti_service.edge_type_map,
+                **save,
+            )
+            requeued += 1
+        server.logger.info(f"Queued {requeued} saves kept from before this start")
+
+
+    assert set(inspect.signature(QUEUE_ADD).parameters) == KEPT | {
+        "self", "episode_type", "entity_types", "edge_types", "edge_type_map"
+    }
+    assert "self.add_episode_task(" in inspect.getsource(QUEUE_ADD)
+    assert list(inspect.signature(QUEUE_TASK).parameters) == ["self", "group_id", "process_func"]
+    assert list(inspect.signature(QUEUE_INIT).parameters) == ["self", "graphiti_client"]
+    QueueService.add_episode = add_episode_kept
+    QueueService.add_episode_task = add_episode_task_kept
+    QueueService.initialize = initialize_and_requeue
     server.mcp.tool()(merge_entities)
     server.mcp.middleware.append(hide_tools)
 
