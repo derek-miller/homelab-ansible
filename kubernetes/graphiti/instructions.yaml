@@ -166,7 +166,7 @@ data:
         model = model or self.model
         request = {
             "model": model,
-            "max_tokens": self._resolve_max_tokens(max_tokens, model),
+            "max_tokens": max_tokens or self.max_tokens,
             "system": messages[0].content,
             "messages": [{"role": m.role, "content": m.content} for m in messages[1:]],
             "output_config": {"effort": EFFORT},
@@ -188,6 +188,7 @@ data:
 
 
     assert callable(AnthropicClient.__dict__.get("_generate_response"))
+    assert callable(getattr(AnthropicClient, "_extract_json_from_text", None))
     AnthropicClient._generate_response = structured_response
     server.mcp.tool()(merge_entities)
     server.mcp.middleware.append(hide_tools)
