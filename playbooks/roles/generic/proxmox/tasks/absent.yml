@@ -35,7 +35,7 @@
 # the node, and there is no meaningful "absent" state for a hypervisor's
 # management network.
 
-- name: let ssh take passwords again
+- name: allow ssh passwords again
   file:
     path: /etc/ssh/sshd_config.d/10-ansible-managed.conf
     state: absent

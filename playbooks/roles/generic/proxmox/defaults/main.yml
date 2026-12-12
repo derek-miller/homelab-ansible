@@ -79,8 +79,8 @@ proxmox_lan_watchdog_notify: yes
 proxmox_root_ssh_keys: []
 
 # The datacenter switch, and each node's own filter.
-proxmox_firewall_enabled: no
-proxmox_firewall_host_enabled: no
+proxmox_firewall_enabled: yes
+proxmox_firewall_host_enabled: yes
 # Sources beside the LAN and the migration network, which are always admitted.
 proxmox_firewall_management: []
 
