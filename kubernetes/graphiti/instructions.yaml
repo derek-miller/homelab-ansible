@@ -163,8 +163,7 @@ data:
 
 
     # Graphiti's client forces a call to a tool to get JSON back, which Claude Sonnet 5.5 refuses.
-    # Sonnet 5.5's safety classifiers also decline some saves about AI models; "default" fallbacks
-    # have the API answer those with another model.
+    # Sonnet 5.5's safety classifiers also decline some saves about AI models.
     async def structured_response(self, messages, response_model=None, max_tokens=None, model_size=None, *, model=None):
         model = model or self.model
         request = {
@@ -185,7 +184,7 @@ data:
             raise RateLimitError(str(e)) from e
         if result.stop_reason == "refusal":
             category = result.stop_details.category if result.stop_details else None
-            raise RefusalError(f"{model} and its fallback declined to answer ({category})")
+            raise RefusalError(f"{result.model} declined to answer ({category})")
         if response_model is None:
             output = self._extract_json_from_text(next(block.text for block in result.content if block.type == "text"))
         else:
