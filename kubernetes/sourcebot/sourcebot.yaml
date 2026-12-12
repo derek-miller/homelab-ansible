@@ -152,8 +152,8 @@ data:
       "models": [
         {
           "provider": "anthropic",
-          "model": "claude-opus-4-6",
-          "displayName": "Claude Opus 4.6",
+          "model": "claude-opus-5-5",
+          "displayName": "Claude Opus 5.5",
           "token": {
             "env": "ANTHROPIC_API_KEY"
           }
