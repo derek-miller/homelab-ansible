@@ -3,7 +3,8 @@
 # server's own description of its tools. The server takes that text only as a
 # constant, so serve.py, which graphiti.yaml runs in place of its main.py, puts it
 # in before starting the server. serve.py also adds merge_entities, for the
-# gardener in gardener.yaml alone, and hides build_communities from every client.
+# gardener in gardener.yaml alone, hides build_communities from every client, and
+# dates a save that has no reference_time when it arrives, not when it is processed.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -74,6 +75,7 @@ data:
     - The never-save and trust rules above apply to articles too.
     - Follow the "Brain conventions" article in the AGENT project for naming things and filing articles. The gardener keeps it current. If it ever conflicts with these rules, these rules win.
   serve.py: |
+    import inspect
     import sys
     from pathlib import Path
 
@@ -83,6 +85,7 @@ data:
     from graphiti_core.nodes import EntityNode, EpisodicNode
     from graphiti_core.utils.datetime_utils import utc_now
     from mcp_types import CallToolResult, TextContent
+    from services.queue_service import QueueService
 
     rules = Path(__file__).with_name("rules.md").read_text().strip()
     precedence = (
@@ -157,6 +160,16 @@ data:
         return result
 
 
+    # The queue dates a save that has no reference_time when it processes it, hours late behind a long queue.
+    queue_add_episode = QueueService.add_episode
+
+
+    async def add_episode_dated_on_arrival(self, *args, reference_time=None, **kwargs):
+        return await queue_add_episode(self, *args, reference_time=reference_time or utc_now(), **kwargs)
+
+
+    assert "reference_time" in inspect.signature(queue_add_episode).parameters
+    QueueService.add_episode = add_episode_dated_on_arrival
     server.mcp.tool()(merge_entities)
     server.mcp.middleware.append(hide_tools)
 
