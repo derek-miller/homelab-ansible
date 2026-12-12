@@ -104,6 +104,7 @@ data:
     # save. No search tool reads communities.
     COMMUNITIES = "build_communities"
     EFFORT = "medium"
+    FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
     async def merge_entities(keep_uuid: str, duplicate_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
@@ -162,6 +163,8 @@ data:
 
 
     # Graphiti's client forces a call to a tool to get JSON back, which Claude Sonnet 5.5 refuses.
+    # Sonnet 5.5's safety classifiers also decline some saves about AI models; "default" fallbacks
+    # have the API answer those with another model.
     async def structured_response(self, messages, response_model=None, max_tokens=None, model_size=None, *, model=None):
         model = model or self.model
         request = {
@@ -170,16 +173,19 @@ data:
             "system": messages[0].content,
             "messages": [{"role": m.role, "content": m.content} for m in messages[1:]],
             "output_config": {"effort": EFFORT},
+            "betas": [FALLBACK_BETA],
+            "fallbacks": "default",
         }
         try:
             if response_model is None:
-                result = await self.client.messages.create(**request)
+                result = await self.client.beta.messages.create(**request)
             else:
-                result = await self.client.messages.parse(output_format=response_model, **request)
+                result = await self.client.beta.messages.parse(output_format=response_model, **request)
         except anthropic.RateLimitError as e:
             raise RateLimitError(str(e)) from e
         if result.stop_reason == "refusal":
-            raise RefusalError(f"{model} declined to answer")
+            category = result.stop_details.category if result.stop_details else None
+            raise RefusalError(f"{model} and its fallback declined to answer ({category})")
         if response_model is None:
             output = self._extract_json_from_text(next(block.text for block in result.content if block.type == "text"))
         else:
