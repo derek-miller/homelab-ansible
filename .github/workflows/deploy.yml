@@ -43,16 +43,16 @@ jobs:
           python-version: "3.13"
           cache: pip
 
-      - name: Write vault password
-        env:
-          VAULT_PASS: ${{ secrets.VAULT_PASS }}
-        run: printf '%s\n' "$VAULT_PASS" > .vault_pass
-
       - name: Install dependencies
         run: |
           python -m venv .venv
           source .venv/bin/activate
           make after-git-pull
+
+      - name: Write vault password
+        env:
+          VAULT_PASS: ${{ secrets.VAULT_PASS }}
+        run: printf '%s\n' "$VAULT_PASS" > .vault_pass
 
       - name: Run playbook
         env:

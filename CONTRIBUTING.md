@@ -16,6 +16,11 @@ To actually upgrade the newest versions of unpinned packages:
 
     make -B requirements.txt UPGRADE=1
 
+`make init` installs pip, setuptools, wheel and pip-tools from
+`requirements-init.txt`, locked the same way:
+
+    make -B requirements-init.txt UPGRADE=1
+
 Running locally
 ===============
 
@@ -47,3 +52,7 @@ To provision and pass ansible flags:
 To (re-)install Ansible Galaxy roles:
 
     make galaxy-install
+
+Each collection is pinned to a version in `playbooks/collections/requirements.yml`,
+and the Docker role to a commit in `playbooks/roles/requirements.yml`. Change the
+pin there to upgrade.
