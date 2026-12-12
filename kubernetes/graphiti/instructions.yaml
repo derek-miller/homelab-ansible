@@ -30,6 +30,7 @@ data:
     - The user's preferences, ways of working and corrections.
     - How a customer's system is set up, in enough detail to work on it again.
     Save only confirmed facts that the user stated or that come from the user's own code and systems.
+    Save as you go. Before you end any turn in which something was decided, a root cause was found, or something was set up or changed, save it in that same turn. Don't wait for the session to end: sessions are often closed, archived or compacted without warning, and anything not yet saved is lost.
 
     NEVER SAVE
     - Passwords, API keys, tokens, access or alarm codes, or private keys.
@@ -44,7 +45,7 @@ data:
       - source_description: which app and where it came from, e.g. "Claude Code session in control4-zigbee3", "claude.ai chat", "OpenClaw, Discord DM from the user".
       - reference_time: when the event happened, if earlier than now.
       - group_id: leave it out. Everything shares the default group.
-    - A few memories per session is normal. Each one costs AI calls, so save when a decision is made or a task wraps up, not at every step.
+    - A few memories per session is normal. Each one costs AI calls, so save each finished decision or finding once, not every step along the way.
 
     WHEN THE MEMORY IS WRONG
     - If something changed, save the new fact. The old one is marked no longer valid and its history is kept.
