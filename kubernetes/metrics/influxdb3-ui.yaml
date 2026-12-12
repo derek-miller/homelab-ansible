@@ -46,6 +46,8 @@ spec:
               value: metrics
             - name: DEFAULT_SERVER_NAME
               value: InfluxDB 3
+            - name: DEFAULT_AI_TOKEN_TYPE
+              value: Anthropic
           envFrom:
             - secretRef:
                 name: influxdb3-ui
