@@ -199,6 +199,7 @@
     background: var(--panel);
     color: var(--text);
   }
+  #note-dialog { width: min(36rem, calc(100vw - 32px)); }
   dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   .dialog-body { padding: 16px; }
   .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -266,6 +267,8 @@
     <div class="toolbar">
       <span id="held-selected-count">0 selected</span>
       <button id="approve-selected" type="button" disabled>Approve selected</button>
+      <button id="approve-selected-note" type="button" disabled>Approve with note…</button>
+      <button id="dismiss-selected" type="button" class="danger" disabled>Dismiss selected</button>
     </div>
     <div class="table-wrap">
       <table id="held">
@@ -407,6 +410,19 @@
     </div>
   </div>
 </dialog>
+<dialog id="note-dialog">
+  <div class="dialog-body">
+    <div class="dialog-head">
+      <h2 id="note-dialog-title">Approve with a note</h2>
+      <button id="note-dialog-cancel" type="button">Cancel</button>
+    </div>
+    <h3><label for="note-dialog-text">Note to the bot, sent with each event</label></h3>
+    <textarea id="note-dialog-text" rows="4" maxlength="4000"></textarea>
+    <div class="dialog-actions">
+      <button id="note-dialog-approve" type="button" disabled>Approve</button>
+    </div>
+  </div>
+</dialog>
 <script src="/marked.js"></script>
 <script src="/purify.js"></script>
 <script>
@@ -426,7 +442,8 @@
   const state = {
     held: [],
     heldSelected: new Set(),
-    approving: false,
+    deciding: null,
+    noteIds: [],
     sessions: [],
     events: [],
     paged: false,
@@ -565,7 +582,7 @@
           el("input", {
             type: "checkbox",
             checked: selected,
-            disabled: state.approving,
+            disabled: state.deciding != null,
             title: `Select event ${e.id}`,
             onchange: (event) => selectHeld([e.id], event.target.checked),
           })),
@@ -577,9 +594,11 @@
         el("td", { title: absolute(e.due_at) }, relative(e.due_at)));
     }));
     const count = state.heldSelected.size;
-    $("held-selected-count").textContent = state.approving ? "Approving…" : `${count} selected`;
-    $("approve-selected").disabled = state.approving || count === 0;
-    $("held-select-all").disabled = state.approving;
+    $("held-selected-count").textContent = state.deciding ? `${state.deciding}…` : `${count} selected`;
+    for (const id of ["approve-selected", "approve-selected-note", "dismiss-selected"]) {
+      $(id).disabled = state.deciding != null || count === 0;
+    }
+    $("held-select-all").disabled = state.deciding != null;
     $("held-select-all").checked = shown.length > 0 && count === shown.length;
     $("held-select-all").indeterminate = count > 0 && count < shown.length;
   }
@@ -592,13 +611,12 @@
     renderHeld();
   }
 
-  /** Approve each selected held event, bound to it by the hash of its message as the server shows it */
-  async function approveSelected() {
-    const ids = [...state.heldSelected];
-    if (state.approving || !confirm(`Approve ${ids.length} held event(s)? Each one goes to the bot.`)) return;
-    state.approving = true;
+  /** Approve or dismiss each held event in `ids`, bound to it by the hash of its message as the server shows it */
+  async function decideHeldEvents(ids, action, note = "") {
+    const [verb, done] = action === "approve" ? ["Approving", "Approved"] : ["Dismissing", "Dismissed"];
+    state.deciding = verb;
     selectHeld(ids, false);
-    let approved = 0;
+    let decided = 0;
     const gone = [];
     const failed = [];
     try {
@@ -612,10 +630,10 @@
           const response = await fetch("/api/held/decide", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id, action: "approve", hash }),
+            body: JSON.stringify({ id, action, hash, note: note || undefined }),
           });
           const text = await response.text();
-          if (response.ok) approved++;
+          if (response.ok) decided++;
           else if (response.status === 409) gone.push(`${id} (${JSON.parse(text).status})`);
           else failed.push(`${id}: ${response.status} ${text.slice(0, 200)}`);
         } catch (err) {
@@ -623,13 +641,45 @@
         }
       }
     } finally {
-      state.approving = false;
+      state.deciding = null;
     }
-    const parts = [`Approved ${approved} of ${ids.length} event(s).`];
+    const parts = [`${done} ${decided} of ${ids.length} event(s).`];
     if (gone.length) parts.push(`No longer held: ${gone.join(", ")}.`);
-    if (failed.length) parts.push(`Not approved: ${failed.join("; ")}.`);
+    if (failed.length) parts.push(`Not ${done.toLowerCase()}: ${failed.join("; ")}.`);
     notify(parts.join(" "), failed.length > 0);
     await showNewest();
+    return decided;
+  }
+
+  function approveSelected() {
+    const ids = [...state.heldSelected];
+    if (state.deciding || !confirm(`Approve ${ids.length} held event(s)? Each one goes to the bot.`)) return;
+    decideHeldEvents(ids, "approve");
+  }
+
+  function dismissSelected() {
+    const ids = [...state.heldSelected];
+    if (state.deciding || !confirm(`Dismiss ${ids.length} held event(s)? A dismissed event can't be replayed.`)) return;
+    decideHeldEvents(ids, "dismiss");
+  }
+
+  /** Ask for the note to approve the selected held events with; the events are the ones selected now */
+  function openNoteDialog() {
+    if (state.deciding || $("note-dialog").open) return;
+    state.noteIds = [...state.heldSelected];
+    $("note-dialog-title").textContent = `Approve ${state.noteIds.length} event(s) with a note`;
+    $("note-dialog-approve").disabled = !$("note-dialog-text").value.trim();
+    $("note-dialog").showModal();
+    $("note-dialog-text").focus();
+  }
+
+  /** The note stays in the box until every event it was written for is approved */
+  async function approveWithNote() {
+    const ids = state.noteIds;
+    const note = $("note-dialog-text").value;
+    if (!note.trim()) return;
+    $("note-dialog").close();
+    if (await decideHeldEvents(ids, "approve", note) === ids.length) $("note-dialog-text").value = "";
   }
 
   /** Approve or dismiss a held event, bound to it by a notice's token or the hash of the message shown here */
@@ -1049,6 +1099,16 @@
   }
   $("held-select-all").addEventListener("change", (event) => selectHeld(state.held.map((e) => e.id), event.target.checked));
   $("approve-selected").addEventListener("click", approveSelected);
+  $("approve-selected-note").addEventListener("click", openNoteDialog);
+  $("dismiss-selected").addEventListener("click", dismissSelected);
+  $("note-dialog-text").addEventListener("input", (event) => {
+    $("note-dialog-approve").disabled = !event.target.value.trim();
+  });
+  $("note-dialog-approve").addEventListener("click", approveWithNote);
+  $("note-dialog-cancel").addEventListener("click", () => $("note-dialog").close());
+  $("note-dialog").addEventListener("click", (event) => {
+    if (event.target === $("note-dialog")) $("note-dialog").close();
+  });
   $("select-all").addEventListener("change", (event) => select(state.events.map((e) => e.id), event.target.checked));
   $("replay-selected").addEventListener("click", () => changeSelected("replay"));
   $("discard-selected").addEventListener("click", () => changeSelected("discard"));
