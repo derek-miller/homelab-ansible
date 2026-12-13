@@ -136,7 +136,7 @@ const PROBE_QUIET_MS = 2 * 60_000;
 // also marks the gateway's capacity error and any text containing "429", so it isn't used.
 const ACCOUNT_FAILURES = [
   ["usage limit", /usage limits?|hit your [^|]*?(?:limit|budget)|(?:reached|exceeded) your (?![^|]*?rate limit)[^|]*?limit|(?:weekly|\d{1,3}-hour|opus|sonnet) limit reached|out of (?:extra )?usage|credit balance is too low|past due|can['’]t use your claude subscription|spend(?:ing)? (?:cap|limit)/i],
-  ["signed out", /not logged in|authentication_failed|invalid (?:x-)?api[ -]key|oauth token (?:has )?expired/i],
+  ["signed out", /not logged in|authentication_failed|failed to authenticate|invalid (?:x-)?api[ -]key|oauth token (?:has )?expired/i],
   ["Anthropic outage", /\boverloaded\b|api error: 5\d\d\b/i],
 ];
 
