@@ -10,7 +10,7 @@
   :root {
     color-scheme: light dark;
     --bg: #f5f5f7; --surface: #ffffff; --surface-hover: #f7f8fa; --nest: #f0f2f6;
-    --border: #d1d5db; --line: #e5e7eb; --text: #1a1a1a; --text-muted: #6b7280;
+    --border: #d1d5db; --line: #e5e7eb; --text: #1a1a1a; --text-muted: #636a76;
     --accent: #2563eb; --danger: #dc2626; --selected: #eff6ff;
     --primary: #2563eb; --primary-hover: #1d4ed8; --focus: #bfdbfe;
     --danger-border: #f0c4c4; --danger-hover: #fef2f2;
@@ -135,11 +135,11 @@
   button.danger { color: var(--danger); border-color: var(--danger-border); }
   button.danger:hover:not(:disabled) { background: var(--danger-hover); }
   button.small { height: var(--h-sm); padding: 0 10px; font-size: 11px; }
-  button.link { height: auto; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; text-align: left; }
+  button.link { height: auto; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: inherit; text-align: left; }
   button.link:hover:not(:disabled) { background: none; }
   input[type="text"], select, textarea { font: inherit; font-size: 12px; height: var(--h); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: 100%; min-width: 0; }
   textarea { display: block; height: auto; min-height: 88px; padding: 8px 10px; resize: vertical; }
-  input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
+  input[type="text"]:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
   input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); vertical-align: middle; }
 
   dialog { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgba(0,0,0,0.25); }
@@ -159,7 +159,7 @@
   pre, .markdown { padding: 10px 12px; max-height: 50vh; overflow: auto; overflow-wrap: anywhere; background: var(--nest); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
   pre { font-family: var(--mono); white-space: pre-wrap; }
   .markdown :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 8px; }
-  .markdown :is(h1, h2, h3, h4, h5, h6) { font-size: 13px; margin: 12px 0 6px; }
+  .markdown :is(h1, h2, h3, h4, h5, h6) { font-size: 13px; margin: 12px 0 6px; color: inherit; text-transform: none; letter-spacing: normal; }
   .markdown > :first-child { margin-top: 0; }
   .markdown > :last-child { margin-bottom: 0; }
   .markdown :is(ul, ol) { padding-left: 20px; }
