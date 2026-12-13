@@ -164,7 +164,9 @@ data:
 
     # Graphiti's queue lives in memory and dates a save without reference_time when it processes it.
     # Each save is dated on arrival and kept as a QueuedSave node until it is processed. At startup
-    # the saves left, failed ones included, are queued again, oldest first.
+    # the saves left, failed ones included, are queued again, oldest first. A save the model refuses
+    # under its usage policy is dropped instead: every retry would be refused and flagged again.
+    USAGE_POLICY = "anthropic.com/legal/aup"
     QUEUE_ADD = QueueService.add_episode
     QUEUE_TASK = QueueService.add_episode_task
     QUEUE_INIT = QueueService.initialize
@@ -210,7 +212,12 @@ data:
             return await QUEUE_TASK(self, group_id, process_func)
 
         async def process_then_forget():
-            await process_func()
+            try:
+                await process_func()
+            except Exception as error:
+                if USAGE_POLICY not in str(error):
+                    raise
+                server.logger.warning(f"Dropped queued save {queued_id}: the model refused it under its usage policy")
             await forget_save(self._graphiti_client.driver, queued_id)
 
         return await QUEUE_TASK(self, group_id, process_then_forget)
