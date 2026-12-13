@@ -47,6 +47,13 @@
   .top .in { display: flex; align-items: center; gap: 12px; max-width: 1400px; min-height: 46px; margin: 0 auto; padding: 0 20px; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; white-space: nowrap; }
   .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+  .tabs { display: flex; align-self: stretch; gap: 4px; }
+  .tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+  .tab:hover { color: var(--text); text-decoration: none; }
+  .tab[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--info-bg); color: var(--info-text); font-size: 10.5px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+  .count[data-count="0"] { display: none; }
+  #tab-held .count { background: var(--held-bg); color: var(--held-text); }
   .who { margin-left: auto; color: var(--text-muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
   .who.error { color: var(--danger); }
 
@@ -64,17 +71,22 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--gap); margin-bottom: var(--gap); box-shadow: var(--shadow); }
   .card > h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; margin-bottom: 12px; }
   .card.flush { padding: 0; overflow: hidden; }
-  .card.flush > h2 { padding: var(--gap) var(--gap) 0; }
+  .card.flush > .bar:first-child { padding-top: var(--gap); }
   .bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 0 var(--gap) 12px; }
   .bar .muted { align-self: center; font-size: 12px; }
   .field { display: flex; flex-direction: column; gap: 4px; flex: 0 1 170px; min-width: 120px; }
   .field.wide { flex: 1 1 240px; max-width: 360px; }
   .field > span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; color: var(--text-muted); font-weight: 600; }
-  .more { display: flex; gap: 8px; padding: 12px var(--gap); border-top: 1px solid var(--line); }
-  .more:not(:has(> :not([hidden]))) { display: none; }
+  .check { display: flex; align-items: center; gap: 6px; height: var(--h); font-size: 12px; white-space: nowrap; }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px var(--gap); border-top: 1px solid var(--line); font-size: 12px; }
+  .pager label { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+  .pager select { width: auto; height: var(--h-sm); }
+  .pager .nav { display: flex; align-items: center; gap: 6px; }
+  .pager .nav span { min-width: 7rem; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .stat { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-height: 64px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--bg); }
+  .stat { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-height: 64px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--bg); color: inherit; }
+  a.stat:hover { border-color: var(--accent); text-decoration: none; }
   .stat .k { font-size: 11px; color: var(--text-muted); }
   .stat .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   #stat-held[data-count]:not([data-count="0"]) { color: var(--held-text); }
@@ -128,9 +140,9 @@
   .theme button + button { border-left: 1px solid var(--border); }
   .theme button:hover { color: var(--text); }
   .theme button[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue-text); font-weight: 600; }
-  input[type="text"], select, textarea { font: inherit; font-size: 12px; height: var(--h); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: 100%; min-width: 0; }
+  input[type="text"], input[type="datetime-local"], select, textarea { font: inherit; font-size: 12px; height: var(--h); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: 100%; min-width: 0; }
   textarea { display: block; height: auto; min-height: 88px; padding: 8px 10px; resize: vertical; }
-  input[type="text"]:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
+  input[type="text"]:focus, input[type="datetime-local"]:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
   input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); vertical-align: middle; }
 
   dialog { width: min(56rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgba(0,0,0,0.25); }
@@ -164,20 +176,27 @@
   .markdown tbody tr:hover td { background: none; }
   .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   @media (max-width: 720px) {
-    .top .in { flex-wrap: wrap; row-gap: 2px; padding: 6px 12px; }
+    .top .in { flex-wrap: wrap; row-gap: 2px; padding: 6px 12px 0; }
     .theme { margin-left: auto; }
     .who { order: 1; flex-basis: 100%; text-align: left; }
+    .tabs { order: 2; flex-basis: calc(100% + 24px); margin: 0 -12px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+    .tab { padding: 10px 10px; }
     main { padding: 14px 12px; }
     dl { grid-template-columns: 1fr; }
     dt { margin-top: 6px; }
     .field, .field.wide { flex: 1 1 100%; max-width: none; }
-    #sessions .key { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
+    #sessions-table .key { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
   }
 </style>
 </head>
 <body>
 <header class="top"><div class="in">
   <div class="brand"><span class="dot"></span>OpenClaw inbox</div>
+  <nav class="tabs" aria-label="Views">
+    <a class="tab" id="tab-sessions" href="#sessions">Sessions</a>
+    <a class="tab" id="tab-events" href="#events">Events</a>
+    <a class="tab" id="tab-held" href="#held">Held <span id="held-count" class="count" data-count="0">0</span></a>
+  </nav>
   <span id="updated" class="who">Loading…</span>
   <div class="theme" role="group" aria-label="Theme">
     <button type="button" data-theme-choice="system">System</button>
@@ -194,44 +213,18 @@
   <div id="breaker" class="note" hidden><span id="breaker-text"></span></div>
   <div class="card">
     <div class="stats">
-      <div class="stat"><div class="k">Pending</div><div id="stat-pending" class="v">–</div></div>
-      <div class="stat"><div class="k">In flight</div><div id="stat-inflight" class="v">–</div></div>
-      <div class="stat"><div class="k">Dead</div><div id="stat-dead" class="v">–</div></div>
-      <div class="stat"><div class="k">Held</div><div id="stat-held" class="v">–</div></div>
+      <a class="stat" href="#events?status=pending" data-list="events" data-filters="status=pending"><div class="k">Pending</div><div id="stat-pending" class="v">–</div></a>
+      <a class="stat" href="#sessions?show=sent" data-list="sessions" data-filters="show=sent"><div class="k">In flight</div><div id="stat-inflight" class="v">–</div></a>
+      <a class="stat" href="#events?status=dead" data-list="events" data-filters="status=dead"><div class="k">Dead</div><div id="stat-dead" class="v">–</div></a>
+      <a class="stat" href="#held"><div class="k">Held</div><div id="stat-held" class="v">–</div></a>
       <div class="stat"><div class="k">Gateway log</div><div id="stat-log" class="v">–</div></div>
       <div class="stat"><div class="k">Sending</div><div id="stat-breaker" class="v">–</div></div>
     </div>
   </div>
-  <section id="held-section" class="card flush" hidden>
-    <h2>Held for approval</h2>
-    <div class="bar">
-      <span id="held-selected-count" class="muted">0 selected</span>
-      <button id="approve-selected" type="button" class="primary" disabled>Approve selected</button>
-      <button id="approve-selected-note" type="button" disabled>Approve with note…</button>
-      <button id="dismiss-selected" type="button" class="danger" disabled>Dismiss selected</button>
-    </div>
-    <div class="tbl">
-      <table id="held">
-        <thead>
-          <tr>
-            <th><input id="held-select-all" type="checkbox" title="Select all held"></th>
-            <th class="num">ID</th>
-            <th>Received</th>
-            <th>From</th>
-            <th>Thread</th>
-            <th>Type</th>
-            <th>Expires</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-  <section class="card flush">
-    <h2>Sessions</h2>
+  <section id="view-sessions" class="card flush" hidden>
     <div class="bar">
       <label class="field wide"><span>Search</span>
-        <input id="sessions-search" type="text" autocomplete="off">
+        <input id="sessions-q" type="text" autocomplete="off">
       </label>
       <label class="field"><span>Show</span>
         <select id="sessions-show">
@@ -241,9 +234,10 @@
           <option value="dead">Has dead</option>
         </select>
       </label>
+      <button id="sessions-reset" type="button">Reset</button>
     </div>
     <div class="tbl">
-      <table id="sessions">
+      <table id="sessions-table">
         <thead>
           <tr>
             <th data-sort="session_key"><button type="button" class="link">Session</button></th>
@@ -260,12 +254,12 @@
         <tbody></tbody>
       </table>
     </div>
+    <div id="sessions-pager" class="pager"></div>
   </section>
-  <section class="card flush">
-    <h2>Events</h2>
+  <section id="view-events" class="card flush" hidden>
     <div class="bar">
       <label class="field"><span>Status</span>
-        <select id="filter-status">
+        <select id="events-status">
           <option value="">All</option>
           <option value="pending">pending</option>
           <option value="sent">sent</option>
@@ -279,15 +273,26 @@
         </select>
       </label>
       <label class="field"><span>Source</span>
-        <select id="filter-source"><option value="">All</option></select>
+        <select id="events-source"><option value="">All</option></select>
+      </label>
+      <label class="field"><span>Type</span>
+        <select id="events-type"><option value="">All</option></select>
       </label>
       <label class="field wide"><span>Session</span>
-        <input id="filter-session" type="text" list="session-keys" autocomplete="off">
+        <input id="events-session" type="text" list="session-keys" autocomplete="off">
         <datalist id="session-keys"></datalist>
       </label>
       <label class="field wide"><span>Search</span>
-        <input id="filter-search" type="text" autocomplete="off">
+        <input id="events-q" type="text" autocomplete="off" title="Session, type, detail, sender or error">
       </label>
+      <label class="field"><span>Received from</span>
+        <input id="events-from" type="datetime-local">
+      </label>
+      <label class="field"><span>Received to</span>
+        <input id="events-to" type="datetime-local">
+      </label>
+      <label class="check"><input id="events-errors" type="checkbox"> With an error</label>
+      <button id="events-reset" type="button">Reset</button>
     </div>
     <div class="bar">
       <span id="selected-count" class="muted">0 selected</span>
@@ -296,10 +301,10 @@
       <button id="clear-selected" type="button" disabled>Clear selection</button>
     </div>
     <div class="tbl">
-      <table id="events">
+      <table id="events-table">
         <thead>
           <tr>
-            <th><input id="select-all" type="checkbox" title="Select all shown"></th>
+            <th><input id="select-all" type="checkbox" title="Select all on this page"></th>
             <th class="num" data-sort="id"><button type="button" class="link">ID</button></th>
             <th data-sort="received_at"><button type="button" class="link">Received</button></th>
             <th data-sort="source"><button type="button" class="link">Source</button></th>
@@ -314,9 +319,30 @@
         <tbody></tbody>
       </table>
     </div>
-    <div class="more">
-      <button id="load-older" type="button" hidden>Load older</button>
-      <button id="show-newest" type="button" hidden>Back to newest</button>
+    <div id="events-pager" class="pager"></div>
+  </section>
+  <section id="view-held" class="card flush" hidden>
+    <div class="bar">
+      <span id="held-selected-count" class="muted">0 selected</span>
+      <button id="approve-selected" type="button" class="primary" disabled>Approve selected</button>
+      <button id="approve-selected-note" type="button" disabled>Approve with note…</button>
+      <button id="dismiss-selected" type="button" class="danger" disabled>Dismiss selected</button>
+    </div>
+    <div class="tbl">
+      <table id="held-table">
+        <thead>
+          <tr>
+            <th><input id="held-select-all" type="checkbox" title="Select all held"></th>
+            <th class="num">ID</th>
+            <th>Received</th>
+            <th>From</th>
+            <th>Thread</th>
+            <th>Type</th>
+            <th>Expires</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
     </div>
   </section>
 </main>
@@ -368,8 +394,20 @@
 <script>
   "use strict";
 
-  const PAGE_SIZE = 100;
+  const PAGE_SIZES = [25, 50, 100, 200];
   const MAX_PAGE_SIZE = 200;
+  const TABS = ["sessions", "events", "held"];
+  // Each list's filters, by the parameter the API and the page's URL name them with, and the input holding each
+  const FILTERS = {
+    sessions: { q: "sessions-q", show: "sessions-show" },
+    events: {
+      status: "events-status", source: "events-source", type: "events-type", session: "events-session",
+      q: "events-q", from: "events-from", to: "events-to", errors: "events-errors",
+    },
+  };
+  // The order the server lists each in when no column is chosen
+  const DEFAULT_SORT = { sessions: null, events: { key: "id", desc: true } };
+  const DEFAULT_SIZE = { sessions: 25, events: 50 };
   const REFRESH_MS = 5000;
   const NOTICE_MS = 10000;
   const REPLAYABLE = ["done", "skipped", "dead", "discarded"];
@@ -380,20 +418,19 @@
   };
 
   const state = {
+    tab: null,
     held: [],
     heldSelected: new Set(),
     deciding: null,
     noteIds: [],
-    sessions: [],
-    events: [],
-    paged: false,
-    exhausted: true,
-    generation: 0,
+    lists: {
+      sessions: { rows: [], total: 0, loaded: false, page: 0, size: DEFAULT_SIZE.sessions, sort: null, generation: 0 },
+      events: { rows: [], total: 0, loaded: false, page: 0, size: DEFAULT_SIZE.events, sort: null, generation: 0 },
+    },
     selected: new Set(),
     detailId: null,
     detailHash: null,
     openclawUrl: null,
-    sort: { sessions: null, events: { key: "id", desc: true } },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -482,23 +519,252 @@
     };
   }
 
-  const collator = new Intl.Collator(undefined, { numeric: true });
+  // ─── Lists: filters, sort, pages and the URL ───
 
-  /** The rows in the table's sort order, empty values last; also marks the sorted column's header */
-  function applySort(table, rows) {
-    const sort = state.sort[table];
-    for (const th of $(table).tHead.querySelectorAll("th[data-sort]")) {
+  function fieldValue(id) {
+    const input = $(id);
+    return input.type === "checkbox" ? (input.checked ? "1" : "") : input.value.trim();
+  }
+
+  function setField(id, value) {
+    const input = $(id);
+    if (input.type === "checkbox") {
+      input.checked = value === "1";
+      return;
+    }
+    // A source or type the page hasn't listed yet still filters.
+    if (input.tagName === "SELECT" && value && ![...input.options].some((option) => option.value === value)) {
+      input.append(el("option", { value }, value));
+    }
+    input.value = value;
+  }
+
+  /** The list's filters, sort and page, as the API takes them or, with `forUrl`, as the page's URL keeps them */
+  function listParams(list, forUrl = false) {
+    const l = state.lists[list];
+    const params = new URLSearchParams();
+    for (const [key, id] of Object.entries(FILTERS[list])) {
+      const value = fieldValue(id);
+      if (!value) continue;
+      if (!forUrl && (key === "from" || key === "to")) {
+        const ms = new Date(value).getTime();
+        // "to" takes in the whole minute it names.
+        if (!Number.isNaN(ms)) params.set(key, String(key === "to" ? ms + 59_999 : ms));
+      } else {
+        params.set(key, value);
+      }
+    }
+    if (l.sort) {
+      params.set("sort", l.sort.key);
+      params.set("dir", l.sort.desc ? "desc" : "asc");
+    }
+    if (forUrl) {
+      if (l.page > 0) params.set("page", String(l.page + 1));
+      if (l.size !== DEFAULT_SIZE[list]) params.set("size", String(l.size));
+    } else {
+      params.set("limit", String(l.size));
+      params.set("offset", String(l.page * l.size));
+    }
+    return params;
+  }
+
+  function filterValues(list) {
+    return Object.values(FILTERS[list]).map(fieldValue).join("\n");
+  }
+
+  /** Set the list's filters, sort, page and rows per page from the URL's parameters; any left out goes back to its default */
+  function applyParams(list, params) {
+    const l = state.lists[list];
+    const before = filterValues(list);
+    for (const [key, id] of Object.entries(FILTERS[list])) setField(id, params.get(key) ?? "");
+    const sort = params.get("sort");
+    const sortable = [...$(`${list}-table`).tHead.querySelectorAll("th[data-sort]")].some((th) => th.dataset.sort === sort);
+    l.sort = sortable ? { key: sort, desc: params.get("dir") !== "asc" } : null;
+    l.page = Math.max((parseInt(params.get("page"), 10) || 1) - 1, 0);
+    const size = parseInt(params.get("size"), 10);
+    l.size = PAGE_SIZES.includes(size) ? size : DEFAULT_SIZE[list];
+    // A load still out for the old view must not land in this one.
+    l.generation++;
+    if (list === "events" && filterValues(list) !== before) state.selected.clear();
+  }
+
+  function readHash() {
+    const hash = location.hash.slice(1);
+    const at = hash.indexOf("?");
+    const name = at < 0 ? hash : hash.slice(0, at);
+    return { tab: TABS.includes(name) ? name : "sessions", params: new URLSearchParams(at < 0 ? "" : hash.slice(at + 1)) };
+  }
+
+  /** The URL of a tab as it is now, with its list's filters, sort and page */
+  function hashFor(tab) {
+    const params = FILTERS[tab] ? listParams(tab, true).toString() : "";
+    return `#${tab}${params ? `?${params}` : ""}`;
+  }
+
+  /** A link to the list with only these filters, at the rows per page it shows now */
+  function listLink(list, filters) {
+    const params = new URLSearchParams(filters);
+    const size = state.lists[list].size;
+    if (size !== DEFAULT_SIZE[list]) params.set("size", String(size));
+    return `#${list}?${params}`;
+  }
+
+  /** Keep the open view in the URL, so a reload, Back or a shared link opens the same view, and each tab's link in its own */
+  function writeHash() {
+    for (const name of TABS) $(`tab-${name}`).setAttribute("href", hashFor(name));
+    for (const link of document.querySelectorAll("a[data-list]")) link.setAttribute("href", listLink(link.dataset.list, link.dataset.filters));
+    const hash = hashFor(state.tab);
+    if (location.hash !== hash) history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  }
+
+  /** Open the view the URL names */
+  function applyHash() {
+    const { tab, params } = readHash();
+    if (FILTERS[tab]) applyParams(tab, params);
+    const switched = state.tab && state.tab !== tab;
+    state.tab = tab;
+    for (const name of TABS) {
+      $(`view-${name}`).hidden = name !== tab;
+      if (name === tab) $(`tab-${name}`).setAttribute("aria-current", "page");
+      else $(`tab-${name}`).removeAttribute("aria-current");
+    }
+    if (switched) window.scrollTo(0, 0);
+    $(`tab-${tab}`).scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (FILTERS[tab]) renderList(tab);
+    writeHash();
+  }
+
+  function markSort(list) {
+    const sort = state.lists[list].sort ?? DEFAULT_SORT[list];
+    for (const th of $(`${list}-table`).tHead.querySelectorAll("th[data-sort]")) {
       if (th.dataset.sort === sort?.key) th.setAttribute("aria-sort", sort.desc ? "descending" : "ascending");
       else th.removeAttribute("aria-sort");
     }
-    if (!sort) return rows;
-    return rows.toSorted((x, y) => {
-      const a = x[sort.key];
-      const b = y[sort.key];
-      if (a == null || b == null) return (a == null) - (b == null);
-      const order = typeof a === "string" ? collator.compare(a, b) : a - b;
-      return sort.desc ? -order : order;
-    });
+  }
+
+  /** A header click sorts by its column, ascending first, then flips; the list's default order is kept as no sort */
+  function sortBy(list, key) {
+    const l = state.lists[list];
+    const current = l.sort ?? DEFAULT_SORT[list];
+    const next = { key, desc: current?.key === key && !current.desc };
+    const fallback = DEFAULT_SORT[list];
+    l.sort = fallback && fallback.key === next.key && fallback.desc === next.desc ? null : next;
+    l.page = 0;
+    reload(list);
+  }
+
+  async function loadList(list) {
+    const l = state.lists[list];
+    const generation = ++l.generation;
+    const { total, rows } = await api(`/api/${list}?${listParams(list)}`);
+    if (generation !== l.generation) return;
+    const pages = Math.max(Math.ceil(total / l.size), 1);
+    // A filter, or events finishing or pruned, can leave the page past the end.
+    if (l.page >= pages) {
+      l.page = pages - 1;
+      writeHash();
+      await loadList(list);
+      return;
+    }
+    l.rows = rows;
+    l.total = total;
+    l.loaded = true;
+    renderList(list);
+  }
+
+  function renderList(list) {
+    if (list === "sessions") renderSessions();
+    else renderEvents();
+  }
+
+  /** Load the list again after its filters, sort or page changed */
+  function reload(list) {
+    writeHash();
+    renderList(list);
+    loadList(list).catch((err) => notify(`Loading ${list} failed: ${err.message}`, true));
+  }
+
+  function filtersChanged(list) {
+    state.lists[list].page = 0;
+    if (list === "events") state.selected.clear();
+    reload(list);
+  }
+
+  function resetList(list) {
+    applyParams(list, new URLSearchParams({ size: String(state.lists[list].size) }));
+    reload(list);
+  }
+
+  /** The pager under a list: rows per page, which rows are shown, and first, previous, next and last page */
+  function buildPager(list) {
+    const l = state.lists[list];
+    const pages = () => Math.max(Math.ceil(l.total / l.size), 1);
+    const go = (page) => {
+      l.page = Math.min(Math.max(page, 0), pages() - 1);
+      reload(list);
+    };
+    const button = (part, text, title, onclick) =>
+      el("button", { type: "button", className: "small", title, ariaLabel: title, dataset: { part }, onclick }, text);
+    $(`${list}-pager`).append(
+      el("label", {}, "Rows per page",
+        el("select", {
+          dataset: { part: "size" },
+          onchange: (event) => {
+            l.size = Number(event.target.value);
+            l.page = 0;
+            reload(list);
+          },
+        }, ...PAGE_SIZES.map((size) => el("option", { value: size }, size)))),
+      el("span", { className: "muted", dataset: { part: "range" } }),
+      el("div", { className: "nav" },
+        button("first", "«", "First page", () => go(0)),
+        button("prev", "‹", "Previous page", () => go(l.page - 1)),
+        el("span", { dataset: { part: "page" } }),
+        button("next", "›", "Next page", () => go(l.page + 1)),
+        button("last", "»", "Last page", () => go(pages() - 1))));
+  }
+
+  function renderPager(list) {
+    const l = state.lists[list];
+    const pager = $(`${list}-pager`);
+    const part = (name) => pager.querySelector(`[data-part="${name}"]`);
+    const pages = Math.max(Math.ceil(l.total / l.size), 1);
+    const first = l.total ? l.page * l.size + 1 : 0;
+    const last = Math.min((l.page + 1) * l.size, l.total);
+    part("size").value = String(l.size);
+    part("range").textContent = l.loaded ? `${first.toLocaleString()}–${last.toLocaleString()} of ${l.total.toLocaleString()}` : "";
+    part("page").textContent = l.loaded ? `Page ${(l.page + 1).toLocaleString()} of ${pages.toLocaleString()}` : "";
+    part("first").disabled = part("prev").disabled = l.page === 0;
+    part("next").disabled = part("last").disabled = l.page >= pages - 1;
+  }
+
+  /** Fill a filter's choices, keeping the one chosen even if no event has it any more */
+  function renderOptions(select, names) {
+    const all = new Set(names);
+    if (select.value) all.add(select.value);
+    const sorted = [...all].sort();
+    const shown = [...select.options].slice(1).map((option) => option.value);
+    if (sorted.join("\n") === shown.join("\n")) return;
+    const value = select.value;
+    select.replaceChildren(
+      el("option", { value: "" }, "All"),
+      ...sorted.map((name) => el("option", { value: name }, name))
+    );
+    select.value = value;
+  }
+
+  let sessionKeysAt = 0;
+
+  /** Offer the newest sessions' keys in the Session filter, at most once a minute */
+  async function fillSessionKeys() {
+    if (Date.now() - sessionKeysAt < 60_000) return;
+    sessionKeysAt = Date.now();
+    try {
+      const { rows } = await api(`/api/sessions?limit=${MAX_PAGE_SIZE}`);
+      setChildren($("session-keys"), rows.map((s) => el("option", { value: s.session_key })));
+    } catch {
+      sessionKeysAt = 0;
+    }
   }
 
   /** A link to the session in the OpenClaw Control UI, or null without OPENCLAW_UI_URL */
@@ -512,10 +778,9 @@
   // ─── Held events ───
 
   function renderHeld() {
-    $("held-section").hidden = state.held.length === 0;
     const shown = state.held.map((e) => e.id);
     for (const id of state.heldSelected) if (!shown.includes(id)) state.heldSelected.delete(id);
-    setChildren($("held").tBodies[0], state.held.map((e) => {
+    const rows = state.held.map((e) => {
       const selected = state.heldSelected.has(e.id);
       return el("tr", { className: selected ? "selected" : "", onclick: () => showDetail(e.id) },
         el("td", { onclick: (event) => event.stopPropagation() },
@@ -532,7 +797,8 @@
         el("td", { className: "key" }, clip(e.thread_key.replace(/^github:/, ""))),
         el("td", {}, e.event_type ?? "–"),
         el("td", { title: absolute(e.due_at) }, relative(e.due_at)));
-    }));
+    });
+    setChildren($("held-table").tBodies[0], rows.length ? rows : [emptyRow(7, "Nothing is held for approval")]);
     const count = state.heldSelected.size;
     $("held-selected-count").textContent = state.deciding ? `${state.deciding}…` : `${count} selected`;
     for (const id of ["approve-selected", "approve-selected-note", "dismiss-selected"]) {
@@ -587,7 +853,7 @@
     if (gone.length) parts.push(`No longer held: ${gone.join(", ")}.`);
     if (failed.length) parts.push(`Not ${done.toLowerCase()}: ${failed.join("; ")}.`);
     notify(parts.join(" "), failed.length > 0);
-    await showNewest();
+    await refresh();
     return decided;
   }
 
@@ -645,7 +911,7 @@
     if (action === "dismiss" && !confirm(`Dismiss event ${id}? A dismissed event can't be replayed.`)) return;
     await decide(id, action, action === "approve" ? { hash: state.detailHash, note: $("detail-note").value } : { hash: state.detailHash });
     await showDetail(id);
-    await showNewest();
+    await refresh();
   }
 
   // ─── Stats and sessions ───
@@ -656,6 +922,8 @@
     $("stat-dead").textContent = stats.dead;
     $("stat-held").textContent = stats.held;
     $("stat-held").dataset.count = stats.held;
+    $("held-count").textContent = stats.held;
+    $("held-count").dataset.count = stats.held;
     $("stat-log").textContent = stats.logStream;
     $("stat-log").dataset.state = stats.logStream;
     renderBreaker(stats.breaker);
@@ -704,28 +972,12 @@
     await refresh();
   }
 
-  function renderSources() {
-    const select = $("filter-source");
-    const names = new Set(state.sessions.flatMap((s) => s.sources.split(",")));
-    if (select.value) names.add(select.value);
-    const sorted = [...names].sort();
-    const shown = [...select.options].slice(1).map((option) => option.value);
-    if (sorted.join("\n") === shown.join("\n")) return;
-    const value = select.value;
-    select.replaceChildren(
-      el("option", { value: "" }, "All"),
-      ...sorted.map((name) => el("option", { value: name }, name))
-    );
-    select.value = value;
-  }
-
   function renderSessions() {
-    const filter = $("filter-session").value.trim();
-    const show = $("sessions-show").value;
-    const sessions = applySort("sessions", show ? state.sessions.filter((s) => s[show] > 0) : state.sessions);
-    const rows = sessions.map((s) =>
-      el("tr", { className: s.session_key === filter ? "selected" : "", onclick: () => filterSession(s.session_key) },
-        el("td", { className: "key" }, el("button", { type: "button", className: "link" }, s.session_key)),
+    const l = state.lists.sessions;
+    markSort("sessions");
+    const rows = l.rows.map((s) =>
+      el("tr", { onclick: () => showSessionEvents(s.session_key) },
+        el("td", { className: "key" }, el("button", { type: "button", className: "link", title: "Show its events" }, s.session_key)),
         el("td", { className: "num" }, s.pending),
         el("td", {}, s.sent > 0 ? "yes" : "no"),
         el("td", { className: "num" }, s.dead),
@@ -742,15 +994,13 @@
             s.dead > 0
               ? el("button", { type: "button", className: "small", onclick: () => changeSession(s.session_key, "dead", "replay") }, "Replay dead")
               : null))));
-    const filtered = show || $("sessions-search").value.trim();
-    setChildren($("sessions").tBodies[0], rows.length ? rows : [emptyRow(9, filtered ? "No sessions match" : "The inbox is empty")]);
-    setChildren($("session-keys"), state.sessions.map((s) => el("option", { value: s.session_key })));
+    const filtered = fieldValue("sessions-q") || fieldValue("sessions-show");
+    setChildren($("sessions-table").tBodies[0], rows.length ? rows : [emptyRow(9, !state.lists.sessions.loaded ? "Loading…" : filtered ? "No sessions match" : "The inbox is empty")]);
+    renderPager("sessions");
   }
 
-  function filterSession(key) {
-    const input = $("filter-session");
-    input.value = input.value.trim() === key ? "" : key;
-    filtersChanged();
+  function showSessionEvents(key) {
+    location.hash = listLink("events", { session: key });
   }
 
   /** Every event id in a session with the given status */
@@ -760,10 +1010,10 @@
     for (;;) {
       const params = new URLSearchParams({ session: key, status, limit: String(MAX_PAGE_SIZE) });
       if (before != null) params.set("before", String(before));
-      const page = await api(`/api/events?${params}`);
-      ids.push(...page.map((e) => e.id));
-      if (page.length < MAX_PAGE_SIZE) return ids;
-      before = page.at(-1).id;
+      const { rows } = await api(`/api/events?${params}`);
+      ids.push(...rows.map((e) => e.id));
+      if (rows.length < MAX_PAGE_SIZE) return ids;
+      before = rows.at(-1).id;
     }
   }
 
@@ -774,53 +1024,14 @@
     } catch (err) {
       notify(`${ACTIONS[action].verb} failed: ${err.message}`, true);
     }
-    await showNewest();
+    await refresh();
   }
 
   // ─── Events ───
 
-  function eventsUrl(before) {
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-    const filters = {
-      status: $("filter-status").value,
-      source: $("filter-source").value,
-      session: $("filter-session").value.trim(),
-      q: $("filter-search").value.trim(),
-    };
-    for (const [key, value] of Object.entries(filters)) {
-      if (value) params.set(key, value);
-    }
-    if (before != null) params.set("before", String(before));
-    return `/api/events?${params}`;
-  }
-
-  async function loadEvents() {
-    const generation = ++state.generation;
-    const events = await api(eventsUrl());
-    if (generation !== state.generation) return;
-    state.events = events;
-    state.exhausted = events.length < PAGE_SIZE;
-    renderEvents();
-  }
-
-  async function loadOlder() {
-    const oldest = state.events.at(-1);
-    if (!oldest) return;
-    state.paged = true;
-    const generation = ++state.generation;
-    try {
-      const events = await api(eventsUrl(oldest.id));
-      if (generation !== state.generation) return;
-      state.events.push(...events);
-      state.exhausted = events.length < PAGE_SIZE;
-      renderEvents();
-    } catch (err) {
-      notify(`Loading older events failed: ${err.message}`, true);
-    }
-  }
-
   function renderEvents() {
-    const rows = applySort("events", state.events).map((e) => {
+    markSort("events");
+    const rows = state.lists.events.rows.map((e) => {
       const selected = state.selected.has(e.id);
       return el("tr", { className: selected ? "selected" : "", onclick: () => showDetail(e.id) },
         el("td", { onclick: (event) => event.stopPropagation() },
@@ -840,17 +1051,17 @@
         el("td", { className: "num" }, e.attempts),
         el("td", { className: "error" }, e.last_error ? clip(e.last_error.slice(0, 200)) : ""));
     });
-    setChildren($("events").tBodies[0], rows.length ? rows : [emptyRow(10, "No events match")]);
-    $("load-older").hidden = state.exhausted;
-    $("show-newest").hidden = !state.paged;
+    setChildren($("events-table").tBodies[0], rows.length ? rows : [emptyRow(10, state.lists.events.loaded ? "No events match" : "Loading…")]);
+    renderPager("events");
     renderSelection();
   }
 
+  /** The selection can span pages; "select all" takes in the page shown */
   function renderSelection() {
     const count = state.selected.size;
     $("selected-count").textContent = `${count} selected`;
     for (const id of ["replay-selected", "discard-selected", "clear-selected"]) $(id).disabled = count === 0;
-    const shown = state.events.map((e) => e.id);
+    const shown = state.lists.events.rows.map((e) => e.id);
     const checked = shown.filter((id) => state.selected.has(id)).length;
     $("select-all").checked = shown.length > 0 && checked === shown.length;
     $("select-all").indeterminate = checked > 0 && checked < shown.length;
@@ -864,13 +1075,6 @@
     renderEvents();
   }
 
-  function filtersChanged() {
-    state.selected.clear();
-    state.paged = false;
-    renderSessions();
-    loadEvents().catch((err) => notify(`Loading events failed: ${err.message}`, true));
-  }
-
   async function changeSelected(action) {
     const ids = [...state.selected];
     try {
@@ -879,7 +1083,7 @@
     } catch (err) {
       notify(`${ACTIONS[action].verb} failed: ${err.message}`, true);
     }
-    await showNewest();
+    await refresh();
   }
 
   // ─── Event detail ───
@@ -960,7 +1164,7 @@
     } catch (err) {
       notify(`${ACTIONS[action].verb} failed: ${err.message}`, true);
     }
-    await showNewest();
+    await refresh();
   }
 
   // ─── Mutations and refresh ───
@@ -982,28 +1186,22 @@
     return true;
   }
 
+  /** The counts, and the open tab's list */
   async function refresh() {
     const updated = $("updated");
     try {
-      const q = $("sessions-search").value.trim();
-      const [stats, held, sessions] = await Promise.all([
-        api("/api/stats"),
-        api(`/api/events?status=held&limit=${MAX_PAGE_SIZE}`),
-        api(q ? `/api/sessions?${new URLSearchParams({ q })}` : "/api/sessions"),
-      ]);
+      const stats = await api("/api/stats");
       state.openclawUrl = stats.openclawUrl;
       renderStats(stats);
-      state.held = held;
-      renderHeld();
-      // A search typed while this loaded gets its own refresh.
-      if (q === $("sessions-search").value.trim()) {
-        state.sessions = sessions;
-        // A search narrows the sessions, not the sources to filter events by.
-        if (!q) renderSources();
-        renderSessions();
+      renderOptions($("events-source"), stats.sources);
+      renderOptions($("events-type"), stats.eventTypes);
+      if (state.tab === "held") {
+        const { rows } = await api(`/api/events?status=held&limit=${MAX_PAGE_SIZE}`);
+        state.held = rows;
+        renderHeld();
+      } else {
+        await loadList(state.tab);
       }
-      if (state.paged) renderEvents();
-      else await loadEvents();
       updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
       updated.classList.remove("error");
     } catch (err) {
@@ -1012,32 +1210,30 @@
     }
   }
 
-  async function showNewest() {
-    state.paged = false;
-    await refresh();
-  }
-
   async function poll() {
     await refresh();
     setTimeout(poll, REFRESH_MS);
   }
 
   $("breaker-action").addEventListener("click", breakerAction);
-  $("sessions-search").addEventListener("input", debounced(refresh));
-  $("sessions-show").addEventListener("change", renderSessions);
-  $("filter-session").addEventListener("input", debounced(filtersChanged));
-  $("filter-search").addEventListener("input", debounced(filtersChanged));
-  $("filter-status").addEventListener("change", filtersChanged);
-  $("filter-source").addEventListener("change", filtersChanged);
-  for (const [table, render] of [["sessions", renderSessions], ["events", renderEvents]]) {
-    $(table).tHead.addEventListener("click", (event) => {
+  for (const [list, fields] of Object.entries(FILTERS)) {
+    for (const id of Object.values(fields)) {
+      const input = $(id);
+      if (input.type === "text") input.addEventListener("input", debounced(() => filtersChanged(list)));
+      else input.addEventListener("change", () => filtersChanged(list));
+    }
+    $(`${list}-reset`).addEventListener("click", () => resetList(list));
+    $(`${list}-table`).tHead.addEventListener("click", (event) => {
       const key = event.target.closest("th[data-sort]")?.dataset.sort;
-      if (!key) return;
-      const current = state.sort[table];
-      state.sort[table] = { key, desc: current?.key === key && !current.desc };
-      render();
+      if (key) sortBy(list, key);
     });
+    buildPager(list);
   }
+  $("events-session").addEventListener("focus", fillSessionKeys);
+  window.addEventListener("hashchange", () => {
+    applyHash();
+    refresh();
+  });
   $("held-select-all").addEventListener("change", (event) => selectHeld(state.held.map((e) => e.id), event.target.checked));
   $("approve-selected").addEventListener("click", approveSelected);
   $("approve-selected-note").addEventListener("click", openNoteDialog);
@@ -1050,12 +1246,10 @@
   $("note-dialog").addEventListener("click", (event) => {
     if (event.target === $("note-dialog")) $("note-dialog").close();
   });
-  $("select-all").addEventListener("change", (event) => select(state.events.map((e) => e.id), event.target.checked));
+  $("select-all").addEventListener("change", (event) => select(state.lists.events.rows.map((e) => e.id), event.target.checked));
   $("replay-selected").addEventListener("click", () => changeSelected("replay"));
   $("discard-selected").addEventListener("click", () => changeSelected("discard"));
   $("clear-selected").addEventListener("click", () => select([...state.selected], false));
-  $("load-older").addEventListener("click", loadOlder);
-  $("show-newest").addEventListener("click", showNewest);
   $("detail-close").addEventListener("click", () => $("detail").close());
   $("detail").addEventListener("click", (event) => {
     if (event.target === $("detail")) $("detail").close();
@@ -1074,7 +1268,7 @@
     const params = new URLSearchParams(location.search);
     const action = ["approve", "dismiss", "held"].find((key) => /^\d+$/.test(params.get(key) ?? ""));
     if (!action) return;
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", `${location.pathname}#held`);
     const id = Number(params.get(action));
     if (action !== "held") await decide(id, action, { token: params.get("t") ?? "" });
     await showDetail(id);
@@ -1102,6 +1296,7 @@
 
   showTheme();
   followNoticeLink();
+  applyHash();
   poll();
 </script>
 </body>
