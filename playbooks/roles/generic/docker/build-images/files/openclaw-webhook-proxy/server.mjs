@@ -1120,6 +1120,10 @@ const failRows = db.prepare(`
 const pruneRows = db.prepare(`
   DELETE FROM events WHERE status IN ('done', 'skipped', 'dead', 'discarded', 'dismissed', 'expired')
     AND received_at < ?`);
+// A text column sorts with its runs of digits compared by value, so HL-9 comes before HL-54.
+const TEXT_SORTS = ["session_key", "sources", "source", "event_type", "detail", "status", "last_error"];
+db.function("natural", { deterministic: true }, (text) =>
+  text == null ? null : String(text).toLowerCase().replace(/\d+/g, (digits) => digits.replace(/^0+(?=\d)/, "").padStart(20, "0")));
 const SESSION_SORTS = ["session_key", "pending", "sent", "dead", "total", "sources", "next_due", "last_received"];
 const SESSION_SHOWS = ["pending", "sent", "dead"];
 const sessionRows = `
@@ -1161,8 +1165,9 @@ function pageStatement(sql) {
 /** The page and sort a list request asks for; a column outside `sorts` falls back to the default order */
 function pageOf(query, sorts) {
   const sort = query.get("sort");
+  const column = TEXT_SORTS.includes(sort) ? `natural(${sort})` : sort;
   return {
-    order: sorts.includes(sort) ? `${sort} COLLATE NOCASE ${query.get("dir") === "asc" ? "ASC" : "DESC"} NULLS LAST` : null,
+    order: sorts.includes(sort) ? `${column} ${query.get("dir") === "asc" ? "ASC" : "DESC"} NULLS LAST` : null,
     limit: Math.min(Math.max(parseInt(query.get("limit"), 10) || 50, 1), 200),
     offset: Math.max(parseInt(query.get("offset"), 10) || 0, 0),
   };
@@ -1172,7 +1177,7 @@ function listSessions(query) {
   const show = query.get("show");
   const filters = { q: query.get("q") || null, show: SESSION_SHOWS.includes(show) ? show : null };
   const { order, limit, offset } = pageOf(query, SESSION_SORTS);
-  const orderBy = order ? `${order}, session_key` : "pending + sent + dead = 0, last_received DESC, session_key";
+  const orderBy = order ? `${order}, natural(session_key), session_key` : "pending + sent + dead = 0, last_received DESC, session_key";
   return {
     total: pageStatement(`SELECT COUNT(*) AS total FROM (${sessionRows})`).get(filters).total,
     rows: pageStatement(`${sessionRows} ORDER BY ${orderBy} LIMIT :limit OFFSET :offset`).all({ ...filters, limit, offset }),

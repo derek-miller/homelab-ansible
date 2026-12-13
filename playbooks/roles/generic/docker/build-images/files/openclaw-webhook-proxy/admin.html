@@ -185,7 +185,7 @@
     dl { grid-template-columns: 1fr; }
     dt { margin-top: 6px; }
     .field, .field.wide { flex: 1 1 100%; max-width: none; }
-    #sessions .key { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
+    #sessions-table .key { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
   }
 </style>
 </head>
@@ -213,9 +213,9 @@
   <div id="breaker" class="note" hidden><span id="breaker-text"></span></div>
   <div class="card">
     <div class="stats">
-      <a class="stat" href="#events?status=pending"><div class="k">Pending</div><div id="stat-pending" class="v">–</div></a>
-      <a class="stat" href="#sessions?show=sent"><div class="k">In flight</div><div id="stat-inflight" class="v">–</div></a>
-      <a class="stat" href="#events?status=dead"><div class="k">Dead</div><div id="stat-dead" class="v">–</div></a>
+      <a class="stat" href="#events?status=pending" data-list="events" data-filters="status=pending"><div class="k">Pending</div><div id="stat-pending" class="v">–</div></a>
+      <a class="stat" href="#sessions?show=sent" data-list="sessions" data-filters="show=sent"><div class="k">In flight</div><div id="stat-inflight" class="v">–</div></a>
+      <a class="stat" href="#events?status=dead" data-list="events" data-filters="status=dead"><div class="k">Dead</div><div id="stat-dead" class="v">–</div></a>
       <a class="stat" href="#held"><div class="k">Held</div><div id="stat-held" class="v">–</div></a>
       <div class="stat"><div class="k">Gateway log</div><div id="stat-log" class="v">–</div></div>
       <div class="stat"><div class="k">Sending</div><div id="stat-breaker" class="v">–</div></div>
@@ -237,7 +237,7 @@
       <button id="sessions-reset" type="button">Reset</button>
     </div>
     <div class="tbl">
-      <table id="sessions">
+      <table id="sessions-table">
         <thead>
           <tr>
             <th data-sort="session_key"><button type="button" class="link">Session</button></th>
@@ -301,7 +301,7 @@
       <button id="clear-selected" type="button" disabled>Clear selection</button>
     </div>
     <div class="tbl">
-      <table id="events">
+      <table id="events-table">
         <thead>
           <tr>
             <th><input id="select-all" type="checkbox" title="Select all on this page"></th>
@@ -329,7 +329,7 @@
       <button id="dismiss-selected" type="button" class="danger" disabled>Dismiss selected</button>
     </div>
     <div class="tbl">
-      <table id="held">
+      <table id="held-table">
         <thead>
           <tr>
             <th><input id="held-select-all" type="checkbox" title="Select all held"></th>
@@ -418,14 +418,14 @@
   };
 
   const state = {
-    tab: "sessions",
+    tab: null,
     held: [],
     heldSelected: new Set(),
     deciding: null,
     noteIds: [],
     lists: {
-      sessions: { rows: [], total: 0, page: 0, size: DEFAULT_SIZE.sessions, sort: null, generation: 0 },
-      events: { rows: [], total: 0, page: 0, size: DEFAULT_SIZE.events, sort: null, generation: 0 },
+      sessions: { rows: [], total: 0, loaded: false, page: 0, size: DEFAULT_SIZE.sessions, sort: null, generation: 0 },
+      events: { rows: [], total: 0, loaded: false, page: 0, size: DEFAULT_SIZE.events, sort: null, generation: 0 },
     },
     selected: new Set(),
     detailId: null,
@@ -568,43 +568,67 @@
     return params;
   }
 
-  /** Set the list's filters, sort and page from the URL's parameters; any left out goes back to its default */
+  function filterValues(list) {
+    return Object.values(FILTERS[list]).map(fieldValue).join("\n");
+  }
+
+  /** Set the list's filters, sort, page and rows per page from the URL's parameters; any left out goes back to its default */
   function applyParams(list, params) {
     const l = state.lists[list];
+    const before = filterValues(list);
     for (const [key, id] of Object.entries(FILTERS[list])) setField(id, params.get(key) ?? "");
     const sort = params.get("sort");
-    const sortable = [...$(list).tHead.querySelectorAll("th[data-sort]")].some((th) => th.dataset.sort === sort);
+    const sortable = [...$(`${list}-table`).tHead.querySelectorAll("th[data-sort]")].some((th) => th.dataset.sort === sort);
     l.sort = sortable ? { key: sort, desc: params.get("dir") !== "asc" } : null;
     l.page = Math.max((parseInt(params.get("page"), 10) || 1) - 1, 0);
     const size = parseInt(params.get("size"), 10);
     l.size = PAGE_SIZES.includes(size) ? size : DEFAULT_SIZE[list];
-    if (list === "events") state.selected.clear();
+    // A load still out for the old view must not land in this one.
+    l.generation++;
+    if (list === "events" && filterValues(list) !== before) state.selected.clear();
   }
 
   function readHash() {
     const hash = location.hash.slice(1);
     const at = hash.indexOf("?");
     const name = at < 0 ? hash : hash.slice(0, at);
-    return { tab: TABS.includes(name) ? name : "sessions", params: at < 0 ? null : new URLSearchParams(hash.slice(at + 1)) };
+    return { tab: TABS.includes(name) ? name : "sessions", params: new URLSearchParams(at < 0 ? "" : hash.slice(at + 1)) };
   }
 
-  /** Keep the open tab and its list's filters, sort and page in the URL, so a reload or a shared link opens the same view */
+  /** The URL of a tab as it is now, with its list's filters, sort and page */
+  function hashFor(tab) {
+    const params = FILTERS[tab] ? listParams(tab, true).toString() : "";
+    return `#${tab}${params ? `?${params}` : ""}`;
+  }
+
+  /** A link to the list with only these filters, at the rows per page it shows now */
+  function listLink(list, filters) {
+    const params = new URLSearchParams(filters);
+    const size = state.lists[list].size;
+    if (size !== DEFAULT_SIZE[list]) params.set("size", String(size));
+    return `#${list}?${params}`;
+  }
+
+  /** Keep the open view in the URL, so a reload, Back or a shared link opens the same view, and each tab's link in its own */
   function writeHash() {
-    const params = FILTERS[state.tab] ? listParams(state.tab, true).toString() : "";
-    const hash = `#${state.tab}${params ? `?${params}` : ""}`;
+    for (const name of TABS) $(`tab-${name}`).setAttribute("href", hashFor(name));
+    for (const link of document.querySelectorAll("a[data-list]")) link.setAttribute("href", listLink(link.dataset.list, link.dataset.filters));
+    const hash = hashFor(state.tab);
     if (location.hash !== hash) history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
   }
 
-  /** Open the tab the URL names; parameters there replace its list's filters, and without any it keeps them */
+  /** Open the view the URL names */
   function applyHash() {
     const { tab, params } = readHash();
-    if (params && FILTERS[tab]) applyParams(tab, params);
+    if (FILTERS[tab]) applyParams(tab, params);
+    const switched = state.tab && state.tab !== tab;
     state.tab = tab;
     for (const name of TABS) {
       $(`view-${name}`).hidden = name !== tab;
       if (name === tab) $(`tab-${name}`).setAttribute("aria-current", "page");
       else $(`tab-${name}`).removeAttribute("aria-current");
     }
+    if (switched) window.scrollTo(0, 0);
     $(`tab-${tab}`).scrollIntoView({ block: "nearest", inline: "nearest" });
     if (FILTERS[tab]) renderList(tab);
     writeHash();
@@ -612,7 +636,7 @@
 
   function markSort(list) {
     const sort = state.lists[list].sort ?? DEFAULT_SORT[list];
-    for (const th of $(list).tHead.querySelectorAll("th[data-sort]")) {
+    for (const th of $(`${list}-table`).tHead.querySelectorAll("th[data-sort]")) {
       if (th.dataset.sort === sort?.key) th.setAttribute("aria-sort", sort.desc ? "descending" : "ascending");
       else th.removeAttribute("aria-sort");
     }
@@ -638,12 +662,13 @@
     // A filter, or events finishing or pruned, can leave the page past the end.
     if (l.page >= pages) {
       l.page = pages - 1;
-      if (list === state.tab) writeHash();
+      writeHash();
       await loadList(list);
       return;
     }
     l.rows = rows;
     l.total = total;
+    l.loaded = true;
     renderList(list);
   }
 
@@ -654,7 +679,7 @@
 
   /** Load the list again after its filters, sort or page changed */
   function reload(list) {
-    if (list === state.tab) writeHash();
+    writeHash();
     renderList(list);
     loadList(list).catch((err) => notify(`Loading ${list} failed: ${err.message}`, true));
   }
@@ -666,8 +691,7 @@
   }
 
   function resetList(list) {
-    const size = state.lists[list].size;
-    applyParams(list, new URLSearchParams({ size: String(size) }));
+    applyParams(list, new URLSearchParams({ size: String(state.lists[list].size) }));
     reload(list);
   }
 
@@ -708,8 +732,8 @@
     const first = l.total ? l.page * l.size + 1 : 0;
     const last = Math.min((l.page + 1) * l.size, l.total);
     part("size").value = String(l.size);
-    part("range").textContent = `${first.toLocaleString()}–${last.toLocaleString()} of ${l.total.toLocaleString()}`;
-    part("page").textContent = `Page ${(l.page + 1).toLocaleString()} of ${pages.toLocaleString()}`;
+    part("range").textContent = l.loaded ? `${first.toLocaleString()}–${last.toLocaleString()} of ${l.total.toLocaleString()}` : "";
+    part("page").textContent = l.loaded ? `Page ${(l.page + 1).toLocaleString()} of ${pages.toLocaleString()}` : "";
     part("first").disabled = part("prev").disabled = l.page === 0;
     part("next").disabled = part("last").disabled = l.page >= pages - 1;
   }
@@ -774,7 +798,7 @@
         el("td", {}, e.event_type ?? "–"),
         el("td", { title: absolute(e.due_at) }, relative(e.due_at)));
     });
-    setChildren($("held").tBodies[0], rows.length ? rows : [emptyRow(7, "Nothing is held for approval")]);
+    setChildren($("held-table").tBodies[0], rows.length ? rows : [emptyRow(7, "Nothing is held for approval")]);
     const count = state.heldSelected.size;
     $("held-selected-count").textContent = state.deciding ? `${state.deciding}…` : `${count} selected`;
     for (const id of ["approve-selected", "approve-selected-note", "dismiss-selected"]) {
@@ -971,12 +995,12 @@
               ? el("button", { type: "button", className: "small", onclick: () => changeSession(s.session_key, "dead", "replay") }, "Replay dead")
               : null))));
     const filtered = fieldValue("sessions-q") || fieldValue("sessions-show");
-    setChildren($("sessions").tBodies[0], rows.length ? rows : [emptyRow(9, filtered ? "No sessions match" : "The inbox is empty")]);
+    setChildren($("sessions-table").tBodies[0], rows.length ? rows : [emptyRow(9, !state.lists.sessions.loaded ? "Loading…" : filtered ? "No sessions match" : "The inbox is empty")]);
     renderPager("sessions");
   }
 
   function showSessionEvents(key) {
-    location.hash = `#events?${new URLSearchParams({ session: key })}`;
+    location.hash = listLink("events", { session: key });
   }
 
   /** Every event id in a session with the given status */
@@ -1027,7 +1051,7 @@
         el("td", { className: "num" }, e.attempts),
         el("td", { className: "error" }, e.last_error ? clip(e.last_error.slice(0, 200)) : ""));
     });
-    setChildren($("events").tBodies[0], rows.length ? rows : [emptyRow(10, "No events match")]);
+    setChildren($("events-table").tBodies[0], rows.length ? rows : [emptyRow(10, state.lists.events.loaded ? "No events match" : "Loading…")]);
     renderPager("events");
     renderSelection();
   }
@@ -1199,7 +1223,7 @@
       else input.addEventListener("change", () => filtersChanged(list));
     }
     $(`${list}-reset`).addEventListener("click", () => resetList(list));
-    $(list).tHead.addEventListener("click", (event) => {
+    $(`${list}-table`).tHead.addEventListener("click", (event) => {
       const key = event.target.closest("th[data-sort]")?.dataset.sort;
       if (key) sortBy(list, key);
     });
