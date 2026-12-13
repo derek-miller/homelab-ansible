@@ -6,47 +6,33 @@
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>OpenClaw inbox</title>
+<script>
+  { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; }
+</script>
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f5f5f7; --surface: #ffffff; --surface-hover: #f7f8fa; --nest: #f0f2f6;
-    --border: #d1d5db; --line: #e5e7eb; --text: #1a1a1a; --text-muted: #636a76;
-    --accent: #2563eb; --danger: #dc2626; --selected: #eff6ff;
-    --primary: #2563eb; --primary-hover: #1d4ed8; --focus: #bfdbfe;
-    --danger-border: #f0c4c4; --danger-hover: #fef2f2;
-    --note-bg: #eff6ff; --note-border: #bfdbfe; --note-text: #1e40af;
-    --warn-bg: #fffbeb; --warn-border: #fde68a; --warn-text: #92400e;
-    --err-bg: #fef2f2; --err-border: #fecaca; --err-text: #b91c1c;
-    --ok-bg: #dcfce7; --ok-text: #15803d;
-    --pend-bg: #fef3c7; --pend-text: #b45309;
-    --bad-bg: #fee2e2; --bad-text: #b91c1c;
-    --info-bg: #f1f5f9; --info-text: #475569;
-    --blue-bg: #dbeafe; --blue-text: #1e40af;
-    --held-bg: #ede9fe; --held-text: #6d28d9;
-    --radius: 6px; --shadow: 0 1px 3px rgba(0,0,0,0.08);
+    --bg: light-dark(#f5f5f7, #0f1115); --surface: light-dark(#ffffff, #181b21); --surface-hover: light-dark(#f7f8fa, #1f232a); --nest: light-dark(#f0f2f6, #13161b);
+    --border: light-dark(#d1d5db, #2c313a); --line: light-dark(#e5e7eb, #23272e); --text: light-dark(#1a1a1a, #e5e7eb); --text-muted: light-dark(#636a76, #9ca3af);
+    --accent: light-dark(#2563eb, #6ea8fe); --danger: light-dark(#dc2626, #f87171); --selected: light-dark(#eff6ff, rgba(59,130,246,0.14));
+    --primary: #2563eb; --primary-hover: #1d4ed8; --focus: light-dark(#bfdbfe, #1e3a8a);
+    --danger-border: light-dark(#f0c4c4, #5f2a2a); --danger-hover: light-dark(#fef2f2, rgba(239,68,68,0.10));
+    --note-bg: light-dark(#eff6ff, rgba(59,130,246,0.12)); --note-border: light-dark(#bfdbfe, #1e3a5f); --note-text: light-dark(#1e40af, #93c5fd);
+    --warn-bg: light-dark(#fffbeb, rgba(245,158,11,0.10)); --warn-border: light-dark(#fde68a, #5b4413); --warn-text: light-dark(#92400e, #fcd34d);
+    --err-bg: light-dark(#fef2f2, rgba(239,68,68,0.10)); --err-border: light-dark(#fecaca, #5f2a2a); --err-text: light-dark(#b91c1c, #fca5a5);
+    --ok-bg: light-dark(#dcfce7, rgba(34,197,94,0.14)); --ok-text: light-dark(#15803d, #4ade80);
+    --pend-bg: light-dark(#fef3c7, rgba(245,158,11,0.14)); --pend-text: light-dark(#b45309, #fbbf24);
+    --bad-bg: light-dark(#fee2e2, rgba(239,68,68,0.14)); --bad-text: light-dark(#b91c1c, #f87171);
+    --info-bg: light-dark(#f1f5f9, rgba(148,163,184,0.14)); --info-text: light-dark(#475569, #cbd5e1);
+    --blue-bg: light-dark(#dbeafe, rgba(59,130,246,0.18)); --blue-text: light-dark(#1e40af, #93c5fd);
+    --held-bg: light-dark(#ede9fe, rgba(139,92,246,0.18)); --held-text: light-dark(#6d28d9, #c4b5fd);
+    --radius: 6px; --shadow: 0 1px 3px light-dark(rgba(0,0,0,0.08), rgba(0,0,0,0.5));
     --h: 32px; --h-sm: 24px; --gap: 16px;
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1115; --surface: #181b21; --surface-hover: #1f232a; --nest: #13161b;
-      --border: #2c313a; --line: #23272e; --text: #e5e7eb; --text-muted: #9ca3af;
-      --accent: #6ea8fe; --danger: #f87171; --selected: rgba(59,130,246,0.14);
-      --focus: #1e3a8a;
-      --danger-border: #5f2a2a; --danger-hover: rgba(239,68,68,0.10);
-      --note-bg: rgba(59,130,246,0.12); --note-border: #1e3a5f; --note-text: #93c5fd;
-      --warn-bg: rgba(245,158,11,0.10); --warn-border: #5b4413; --warn-text: #fcd34d;
-      --err-bg: rgba(239,68,68,0.10); --err-border: #5f2a2a; --err-text: #fca5a5;
-      --ok-bg: rgba(34,197,94,0.14); --ok-text: #4ade80;
-      --pend-bg: rgba(245,158,11,0.14); --pend-text: #fbbf24;
-      --bad-bg: rgba(239,68,68,0.14); --bad-text: #f87171;
-      --info-bg: rgba(148,163,184,0.14); --info-text: #cbd5e1;
-      --blue-bg: rgba(59,130,246,0.18); --blue-text: #93c5fd;
-      --held-bg: rgba(139,92,246,0.18); --held-text: #c4b5fd;
-      --shadow: 0 1px 3px rgba(0,0,0,0.5);
-    }
-  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -137,6 +123,11 @@
   button.small { height: var(--h-sm); padding: 0 10px; font-size: 11px; }
   button.link { height: auto; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: inherit; text-align: left; }
   button.link:hover:not(:disabled) { background: none; }
+  .theme { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .theme button { height: var(--h-sm); padding: 0 9px; border: 0; border-radius: 0; background: var(--surface); color: var(--text-muted); font-size: 11px; font-weight: 500; }
+  .theme button + button { border-left: 1px solid var(--border); }
+  .theme button:hover { color: var(--text); }
+  .theme button[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue-text); font-weight: 600; }
   input[type="text"], select, textarea { font: inherit; font-size: 12px; height: var(--h); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: 100%; min-width: 0; }
   textarea { display: block; height: auto; min-height: 88px; padding: 8px 10px; resize: vertical; }
   input[type="text"]:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); border-color: var(--accent); }
@@ -173,7 +164,9 @@
   .markdown tbody tr:hover td { background: none; }
   .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   @media (max-width: 720px) {
-    .top .in { padding: 0 12px; }
+    .top .in { flex-wrap: wrap; row-gap: 2px; padding: 6px 12px; }
+    .theme { margin-left: auto; }
+    .who { order: 1; flex-basis: 100%; text-align: left; }
     main { padding: 14px 12px; }
     dl { grid-template-columns: 1fr; }
     dt { margin-top: 6px; }
@@ -186,6 +179,11 @@
 <header class="top"><div class="in">
   <div class="brand"><span class="dot"></span>OpenClaw inbox</div>
   <span id="updated" class="who">Loading…</span>
+  <div class="theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="system">System</button>
+    <button type="button" data-theme-choice="light">Light</button>
+    <button type="button" data-theme-choice="dark">Dark</button>
+  </div>
 </div></header>
 <main>
   <div class="head">
@@ -1083,6 +1081,26 @@
     if (action === "held") $("detail-note").focus();
   }
 
+  function showTheme() {
+    const theme = document.documentElement.dataset.theme ?? "system";
+    for (const b of document.querySelectorAll("[data-theme-choice]")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === theme));
+  }
+
+  for (const b of document.querySelectorAll("[data-theme-choice]")) {
+    b.addEventListener("click", () => {
+      const theme = b.dataset.themeChoice;
+      if (theme === "system") {
+        delete document.documentElement.dataset.theme;
+        localStorage.removeItem("theme");
+      } else {
+        document.documentElement.dataset.theme = theme;
+        localStorage.setItem("theme", theme);
+      }
+      showTheme();
+    });
+  }
+
+  showTheme();
   followNoticeLink();
   poll();
 </script>
