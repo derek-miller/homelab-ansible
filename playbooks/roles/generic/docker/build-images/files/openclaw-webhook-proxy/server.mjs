@@ -1120,7 +1120,9 @@ const failRows = db.prepare(`
 const pruneRows = db.prepare(`
   DELETE FROM events WHERE status IN ('done', 'skipped', 'dead', 'discarded', 'dismissed', 'expired')
     AND received_at < ?`);
-const sessionSummary = db.prepare(`
+const SESSION_SORTS = ["session_key", "pending", "sent", "dead", "total", "sources", "next_due", "last_received"];
+const SESSION_SHOWS = ["pending", "sent", "dead"];
+const sessionRows = `
   SELECT session_key,
          COUNT(*) FILTER (WHERE status = 'pending') AS pending,
          COUNT(*) FILTER (WHERE status = 'sent') AS sent,
@@ -1130,16 +1132,73 @@ const sessionSummary = db.prepare(`
          MIN(due_at) FILTER (WHERE status = 'pending') AS next_due,
          MAX(received_at) AS last_received
   FROM events WHERE :q IS NULL OR instr(lower(session_key), lower(:q)) > 0 GROUP BY session_key
-  ORDER BY pending + sent + dead = 0, last_received DESC LIMIT 200`);
-const listEvents = db.prepare(`
-  SELECT id, received_at, source, thread_key, session_key, delivery_id, event_type, detail,
-         status, due_at, attempts, run_id, sent_at, last_error, actor, decided_by
-  FROM events
+  HAVING :show IS NULL OR (:show = 'pending' AND pending > 0) OR (:show = 'sent' AND sent > 0)
+    OR (:show = 'dead' AND dead > 0)`;
+const EVENT_SORTS = ["id", "received_at", "source", "session_key", "event_type", "detail", "status", "attempts", "last_error"];
+const eventFilter = `
   WHERE (:status IS NULL OR status = :status) AND (:source IS NULL OR source = :source)
-    AND (:session IS NULL OR session_key = :session) AND (:before IS NULL OR id < :before)
+    AND (:session IS NULL OR session_key = :session) AND (:type IS NULL OR event_type = :type)
+    AND (:from IS NULL OR received_at >= :from) AND (:to IS NULL OR received_at <= :to)
+    AND (:errors IS NULL OR last_error IS NOT NULL) AND (:before IS NULL OR id < :before)
     AND (:q IS NULL OR instr(lower(session_key), lower(:q)) > 0 OR instr(lower(event_type), lower(:q)) > 0
-         OR instr(lower(detail), lower(:q)) > 0)
-  ORDER BY id DESC LIMIT :limit`);
+         OR instr(lower(detail), lower(:q)) > 0 OR instr(lower(actor), lower(:q)) > 0
+         OR instr(lower(last_error), lower(:q)) > 0)`;
+const eventColumns = `
+  id, received_at, source, thread_key, session_key, delivery_id, event_type, detail,
+  status, due_at, attempts, run_id, sent_at, last_error, actor, decided_by`;
+const eventSources = db.prepare(`SELECT DISTINCT source FROM events ORDER BY source`);
+const eventTypes = db.prepare(`
+  SELECT DISTINCT event_type FROM events WHERE event_type IS NOT NULL ORDER BY event_type`);
+const pageStatements = new Map();
+
+/** The prepared statement for a page query, whose ORDER BY varies with the sort asked for */
+function pageStatement(sql) {
+  let statement = pageStatements.get(sql);
+  if (!statement) pageStatements.set(sql, (statement = db.prepare(sql)));
+  return statement;
+}
+
+/** The page and sort a list request asks for; a column outside `sorts` falls back to the default order */
+function pageOf(query, sorts) {
+  const sort = query.get("sort");
+  return {
+    order: sorts.includes(sort) ? `${sort} COLLATE NOCASE ${query.get("dir") === "asc" ? "ASC" : "DESC"} NULLS LAST` : null,
+    limit: Math.min(Math.max(parseInt(query.get("limit"), 10) || 50, 1), 200),
+    offset: Math.max(parseInt(query.get("offset"), 10) || 0, 0),
+  };
+}
+
+function listSessions(query) {
+  const show = query.get("show");
+  const filters = { q: query.get("q") || null, show: SESSION_SHOWS.includes(show) ? show : null };
+  const { order, limit, offset } = pageOf(query, SESSION_SORTS);
+  const orderBy = order ? `${order}, session_key` : "pending + sent + dead = 0, last_received DESC, session_key";
+  return {
+    total: pageStatement(`SELECT COUNT(*) AS total FROM (${sessionRows})`).get(filters).total,
+    rows: pageStatement(`${sessionRows} ORDER BY ${orderBy} LIMIT :limit OFFSET :offset`).all({ ...filters, limit, offset }),
+  };
+}
+
+function listEvents(query) {
+  const filters = {
+    status: query.get("status") || null,
+    source: query.get("source") || null,
+    session: query.get("session") || null,
+    type: query.get("type") || null,
+    q: query.get("q") || null,
+    from: parseInt(query.get("from"), 10) || null,
+    to: parseInt(query.get("to"), 10) || null,
+    errors: query.get("errors") === "1" ? 1 : null,
+    before: parseInt(query.get("before"), 10) || null,
+  };
+  const { order, limit, offset } = pageOf(query, EVENT_SORTS);
+  const orderBy = order ? `${order}, id DESC` : "id DESC";
+  return {
+    total: pageStatement(`SELECT COUNT(*) AS total FROM events ${eventFilter}`).get(filters).total,
+    rows: pageStatement(`SELECT ${eventColumns} FROM events ${eventFilter} ORDER BY ${orderBy} LIMIT :limit OFFSET :offset`)
+      .all({ ...filters, limit, offset }),
+  };
+}
 const eventById = db.prepare(`SELECT * FROM events WHERE id = ?`);
 // A replayed PR or issue event follows its thread's newest ticket key, as a new one would.
 const replayRows = db.prepare(`
@@ -1385,6 +1444,8 @@ async function handleAdmin(req, res, path) {
       if (!allowMethod(req, res, "GET")) return;
       sendJson(res, 200, {
         ...inboxStats.get(),
+        sources: eventSources.all().map((row) => row.source),
+        eventTypes: eventTypes.all().map((row) => row.event_type),
         maxInFlight: OPENCLAW_MAX_IN_FLIGHT,
         logStream,
         openclawUrl: OPENCLAW_UI_URL || null,
@@ -1401,18 +1462,11 @@ async function handleAdmin(req, res, path) {
       return;
     case "/api/sessions":
       if (!allowMethod(req, res, "GET")) return;
-      sendJson(res, 200, sessionSummary.all({ q: query.get("q") || null }));
+      sendJson(res, 200, listSessions(query));
       return;
     case "/api/events":
       if (!allowMethod(req, res, "GET")) return;
-      sendJson(res, 200, listEvents.all({
-        status: query.get("status") || null,
-        source: query.get("source") || null,
-        session: query.get("session") || null,
-        q: query.get("q") || null,
-        before: parseInt(query.get("before"), 10) || null,
-        limit: Math.min(Math.max(parseInt(query.get("limit"), 10) || 100, 1), 200),
-      }));
+      sendJson(res, 200, listEvents(query));
       return;
     case "/api/replay": {
       if (!allowMethod(req, res, "POST") || !approver(req, res)) return;
