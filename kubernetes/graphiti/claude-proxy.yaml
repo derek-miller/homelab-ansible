@@ -34,7 +34,7 @@ spec:
                   name: claude-proxy
                   key: api-key
             - name: CLAUDE_MODEL
-              value: sonnet
+              value: haiku
             - name: CONCURRENCY
               value: "3"
             - name: DISABLE_TELEMETRY
