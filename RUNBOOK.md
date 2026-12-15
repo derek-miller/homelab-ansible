@@ -47,15 +47,15 @@ Each deploy moves Docker's engine, CLI plugins and Compose plugin to the newest 
 
 The Docker, InfluxData and Tailscale apt keys are vendored in `playbooks/roles/generic/apt-keyring/files/`, and a deploy copies each to `/etc/apt/keyrings/` before the repository that uses it. Nothing fetches them from the vendor, so a new key reaches the hosts only once it is committed here. InfluxData's current signing subkey expires on 2029-01-17.
 
-To re-vendor a key, download it from the vendor, check that `gpg --show-keys --with-subkey-fingerprints <file>` prints the fingerprint the vendor publishes, and save it over the old file, keeping its name and its `.asc` or `.gpg` extension:
+To re-vendor a key, download it from the vendor, check it with `gpg --show-keys --with-subkey-fingerprints <file>`, and save it over the old file, keeping its name and its `.asc` or `.gpg` extension. A new subkey under the primary key below is a normal rotation. If the primary key itself changed, find the vendor's announcement before committing it, since only InfluxData publishes its fingerprints.
 
-| File | Vendor URL |
-| --- | --- |
-| `docker.asc` | `https://download.docker.com/linux/debian/gpg` |
-| `influxdata.asc` | `https://repos.influxdata.com/influxdata-archive.key` |
-| `tailscale.gpg` | `https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg` |
+| File | Vendor URL | Primary key fingerprint |
+| --- | --- | --- |
+| `docker.asc` | `https://download.docker.com/linux/debian/gpg` | `9DC858229FC7DD38854AE2D88D81803C0EBFCD88` |
+| `influxdata.asc` | `https://repos.influxdata.com/influxdata-archive.key` | `24C975CBA61A024EE1B631787C3D57159FC2F927` |
+| `tailscale.gpg` | `https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg` | `2596A99EAAB33821893C0A79458CA832957F5868` |
 
-If a vendor starts signing with a key that isn't committed yet, `update apt cache` in `common` fails on every host using that repository, which for InfluxData is every Debian host, and those hosts drop out of the rest of the deploy, k3s and Flux included. A full deploy can't ship the new key, because it stops at `common` too. To recover:
+If a vendor starts signing with a key that isn't committed yet, the first apt cache update fails with only `Failed to update apt cache after 5 retries` on every host using that repository, which for InfluxData is every Debian host. That is `install pip3, venv and build dependencies` in `generic/python`, or `update apt cache` in `common` if the cache is under an hour old. Those hosts drop out of the rest of the deploy, k3s and Flux included. A full deploy can't ship the new key, because it stops there too. To recover:
 
 1. Merge the new key. The deploy it starts fails the same way.
 2. Run Deploy with only the rotated key's tag, `telegraf`, `tailscale` or `docker-daemon`, which skips `base` and `common`:
@@ -66,6 +66,7 @@ If a vendor starts signing with a key that isn't committed yet, `update apt cach
 
    Don't add the other two: the tailscale play runs before the Docker one and updates the apt cache, so with Docker's key stale it fails on every `[docker]` host before the key is copied.
 3. Run Deploy with no tags.
+4. For InfluxData's key, also run `make run-proxmox tags=telegraf`. pve1-5 use that repository too, and Deploy doesn't run on them.
 
 ## k3s
 
