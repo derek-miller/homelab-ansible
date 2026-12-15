@@ -15,7 +15,7 @@ data:
     llm:
       provider: openai
       # claude-proxy runs the model its CLAUDE_MODEL names, whatever this says.
-      model: sonnet
+      model: haiku
       max_tokens: 8192
       structured_output_mode: json_schema
       providers:
