@@ -29,3 +29,8 @@ spec:
               - openid
               - profile
               - email
+{% if flux_web_groups %}
+            validations:
+              - expression: {{ ('has(claims.groups) && claims.groups.exists(g, g in ' ~ (flux_web_groups | to_json) ~ ')') | to_json }}
+                message: {{ ('Only members of ' ~ (flux_web_groups | join(' or ')) ~ ' can open this page') | to_json }}
+{% endif %}
