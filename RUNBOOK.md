@@ -129,7 +129,7 @@ make run tags=flux
 
 The deploy copies the tree to rackvm1, decrypting vaulted files on the way, pins every `image:` to the digest its tag points at now, and pushes the result to Flux's own Zot, in the `zot` namespace, when it differs from the last push. Flux applies it and waits for everything to become healthy, and the deploy fails if it doesn't. Floating tags therefore move on each deploy. Every 10 minutes Flux re-applies the last push, undoing hand edits to the objects it owns, and an object whose file is deleted is deleted too.
 
-**Hidden apps.** Anything that shouldn't be public goes in a `*.vault.yaml` file, encrypted whole by `make vault-encrypt`, and so does every Secret. File names stay readable, so a hidden suite shares one neutral name (the media suite's apps share `media.vault.yaml`), never an app's own. The deploy log is public as well, so the deploy prints no manifests or images, and a failed apply only says to look on rackvm1.
+**Hidden apps.** Anything that shouldn't be public goes in a `*.vault.yaml` file, encrypted whole by `make vault-encrypt`, and so does every Secret. File names stay readable, so a hidden suite shares one neutral name (the media suite's apps share `media.vault.yaml`), never an app's own. Commit messages, pull requests and their earlier revisions are public too, so they name only the suite. The deploy log is public as well, so the deploy prints no manifests or images, and a failed apply only says to look on rackvm1.
 
 **Namespaces.** Each suite runs in the namespace named by its `[node_labels]` word, and Reloader, k8up, the backup server, ARC, the CI runners and the log collector in `reloader`, `k8up`, `backup`, `arc`, `ci` and `vlagent`. A suite's `kubernetes/<namespace>/namespace.yaml` is a copy of `kubernetes/portainer/namespace.yaml` with the name changed; a hidden suite keeps it in its `*.vault.yaml`. The baseline refuses everything, then lets the namespace's pods reach each other, CoreDNS and the internet, but no private, Tailscale or link-local address, and it refuses host-network pods. Anything more goes in the app's own file: a call between namespaces needs a rule at both ends, naming pods by selector and the port the pod listens on, because a policy sees a Service only after it is translated to a pod; the API server is TCP 6443. No policy keeps a pod's own node out. csi-driver-smb's node plugin is one exception to the baseline: as a storage driver it runs privileged and on the host network, so it stays in k3s's own `kube-system`, which has no Pod Security label. `home` is another: its app needs the host network, so the namespace enforces `privileged`, and its policies cover only its other pods, such as backup jobs. `vlagent` is the third: it reads each node's log folders through hostPath, so its namespace enforces `privileged` and holds nothing else. `graphiti` is the fourth, so that Neo4j opens no connections of its own and only the gate reaches Graphiti: the baseline's same-namespace rule leaves out the `app: neo4j` and `app: graphiti` pods and its CoreDNS rule Neo4j, `allow-neo4j-in` lets the namespace's other pods reach Neo4j, `allow-graphiti` lets Graphiti reach them and only oauth2-proxy reach Graphiti, and only claude-proxy, the embedding model, Graphiti's oauth2-proxy and the gardener may reach the internet, for Claude's API, the model download, Keycloak, and Claude and GitHub. A host-network pod answers on its node's own address, which a pod selector doesn't match, so a namespace that calls it names the node by `ipBlock` in a vaulted file, and that rule is repointed by hand when the label moves (see Node labels). To check a policy, restart the pods it covers, since open connections outlive a change, and test with TCP, not ping, which always passes, from a test pod at least half a minute old, since the other nodes learn a new pod's address late. A refusal counts on the pod's REJECT rule, which `sudo iptables-save -c | grep 'REJECT traffic destined for POD name:<pod>'` on its node shows; `nflog:100` is no guide, since every policy a packet fails to match logs it there, allowed traffic included.
 
@@ -530,6 +530,28 @@ Then `sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml flux resume kustomization apps -
 | Date | VM backup | Volumes | Result |
 |---|---|---|---|
 | 2026-10-14 | 201 (rackvm1), 03:30 | `keycloak-pg-data`, `portainer-ee-data`, `letsencrypt` | Extracted to a scratch copy, not swapped in. Postgres recovered and was ready 11 s after unpacking; Keycloak's realm, client, user, credential and role counts matched production; `acme.json` parsed. |
+
+## Restoring VM 100, the appliance guest
+
+Its `args` open two disks by path, `/dev/zvol/rpool/data/vm-100-disk-1` and `-2`, so the paths don't follow the VM to another number.
+
+- **Restore only over VMID 100.** A copy restored or cloned under another number starts on the live guest's disks and corrupts them.
+- **Never start a copy** until both paths in its `args` name its own disks, and its network devices are removed: it has the original's identity.
+
+To restore it, on the node that runs it:
+
+```bash
+ha-manager set vm:100 --state ignored
+qm shutdown 100
+qmrestore /mnt/pve/unas-backup/dump/vzdump-qemu-100-<timestamp>.vma.zst 100 --force
+qm config 100 | grep -E '^(args|scsi[01]):'
+```
+
+The two paths in `args` must name the same volumes as `scsi0` and `scsi1`. If the restore numbered the disks differently, correct `args` before starting it. Then hand it back to HA, which starts it:
+
+```bash
+ha-manager set vm:100 --state started
+```
 
 ## docker-volume-backup on a Pi is unhealthy
 
