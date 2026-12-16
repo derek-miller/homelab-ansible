@@ -264,12 +264,12 @@ The names reach oauth2-proxy through the `groups` mapper on its client, with **F
 
 Some apps also sign in against Keycloak themselves. Each reads the groups from its own client's `groups` mapper, and makes a person's account at their first sign-in:
 
-- **Grafana**, client `grafana`, behind its gate as well: `admins` and `infra` get the Admin role, and anyone else is refused.
+- **Grafana**, client `grafana`, behind its gate as well: `admins` and `infra` get the Admin role, `admins` are server admins too, and anyone else is refused.
 - **Portainer**, client `portainer`, set under Settings > Authentication: `admins` and `infra` are administrators. Anyone else gets an account that can open nothing.
 - **YouTrack**, client `youtrack`, set under Auth Modules: `dev` joins the group `Dev`, which is on the Drivers project's team. Other projects stay hidden until someone is added to them. Its Settings tab shows the client secret in plain text, so never share a picture of it.
 - **The Flux UI**, through oauth2-proxy's client: the groups in `flux_web_groups` may open it. A change there takes effect when a person's sign-in to it next expires.
 
-With Keycloak down, `kubectl port-forward` on the k3s server reaches any app past its gate. Portainer's `admin` can still use its password at `/#!/internal-auth`. Grafana needs `GF_AUTH_DISABLE_LOGIN_FORM` set to `"false"` and, in its pod, `grafana cli admin reset-admin-password`.
+With Keycloak down, `kubectl port-forward` on the k3s server reaches any app past its gate. Portainer's `admin` can still use its password at `/#!/internal-auth`. Grafana needs `GF_AUTH_DISABLE_LOGIN_FORM` set to `"false"` and, in its pod, `grafana cli admin reset-admin-password <password>`; then sign in as `admin` at `/login?disableAutoLogin`, since plain `/login` goes on to Keycloak.
 
 **Reviewing vault changes.** `https://pr-review.<homelab domain>/#<PR number>` shows a pull request's diff with its vault files and inline `!vault` values decrypted in your browser, behind the house sign-in. The page (`kubernetes/edge/pr-review.yaml`) fetches the pull request from GitHub's public API itself, which allows 60 calls an hour from one address without a login, and keeps the vault password only in the tab's memory, forgetting it after 30 minutes idle or on **Forget now**. The server holds no secret. A private key shows as one line naming its hash, so a change to it still shows. GitHub's own diff is used for files with no vault in them.
 
