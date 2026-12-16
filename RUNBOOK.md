@@ -547,7 +547,15 @@ qmrestore /mnt/pve/unas-backup/dump/vzdump-qemu-100-<timestamp>.vma.zst 100 --fo
 qm config 100 | grep -E '^(args|scsi[01]):'
 ```
 
-The two paths in `args` must name the same volumes as `scsi0` and `scsi1`. If the restore numbered the disks differently, correct `args` before starting it. Then hand it back to HA, which starts it:
+The two paths in `args` must name the same volumes as `scsi0` and `scsi1`. If the restore numbered the disks differently, correct `args` before starting it.
+
+The other node still holds the disks from before the restore. They share no snapshot with the new ones, so every sync fails, and a failover would start the old disks. Delete the job, which removes that copy:
+
+```bash
+pvesr delete 100-0
+```
+
+Once `pvesr list` no longer shows it, `make run-proxmox tags=proxmox-cluster` makes it again, and its first run copies the disks whole. Then hand the VM back to HA, which starts it:
 
 ```bash
 ha-manager set vm:100 --state started
