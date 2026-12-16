@@ -355,6 +355,36 @@ spec:
                   address: http://oauth2-proxy.edge.svc.cluster.local/
                   trustForwardHeader: false
                   authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-any:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-dev:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=dev,admins
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-home:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=home,admins
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-infra:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=infra,admins
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-media:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=media,admins
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-owner:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=owner
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
               oauth-verify-finitelabs:
                 forwardAuth:
                   address: http://oauth2-proxy-finitelabs.edge.svc.cluster.local/
