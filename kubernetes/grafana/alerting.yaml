@@ -424,6 +424,96 @@ data:
                 description: The newest k8up Prune in {{ $labels.namespace }} ended Failed, or none has succeeded for 8 days (last good one {{ humanizeDuration $values.A.Value }} ago). Without prunes the repository keeps every snapshot and grows. `sudo k3s kubectl -n {{ $labels.namespace }} get prunes,jobs` shows which job failed.
                 summary: '{{ $labels.namespace }} has no good backup prune'
               isPaused: false
+            - uid: backup-time-machine-stale
+              title: Time Machine Backup Stale
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: efdqk4ygmww00d
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    rawSql: SELECT EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM COALESCE(MAX(CASE WHEN last >= next THEN first END), to_timestamp(0))) AS value FROM (SELECT first, last, LEAD(first) OVER (ORDER BY first) AS next FROM (SELECT MIN(time) AS first, MAX(time) AS last FROM disk WHERE host = 'rackmini1' AND path LIKE '/Volumes/com.apple.TimeMachine.localsnapshots/%' AND time >= now() - interval '48 hours' GROUP BY path))
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 86400
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: Alerting
+              execErrState: Error
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                description: No Time Machine backup of rackmini1 is known to have finished in the last day, when one normally finishes every hour or two. Either every run is failing or one is stuck. `tmutil status` on rackmini1 shows whether a run is in progress.
+                summary: rackmini1 has no recent Time Machine backup
+              isPaused: false
+            - uid: backup-failed-proxmox
+              title: Backup Failed (Proxmox)
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 2592000
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:30d {tag.appname in ("pvescheduler","pvedaemon","vzdump")} "Finished Backup of VM" | extract "VM <vm> (" from _msg | math (now() - _time) / 1000000000 as age | stats by (vm) min(age) as value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 111600
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                description: 'No Proxmox backup (vzdump) of VM {{ $labels.vm }} has finished for 31 hours; the last good one was {{ humanizeDuration $values.A.Value }} ago. The job failed, was killed or never started. `pvenode task list --typefilter vzdump` on the node that runs the VM shows how the last ones ended. Once the cause is fixed, Run now under Datacenter > Backup makes a new one and clears this.'
+                summary: 'VM {{ $labels.vm }} has no good Proxmox backup'
+              isPaused: false
         - orgId: 1
           name: control4
           folder: Alerting
@@ -890,6 +980,51 @@ data:
                 description: VictoriaLogs has received no syslog from {{ $labels.host }} in the last 2 hours. Its Telegraf may still point at an old logs node or login; see Logs in RUNBOOK.md.
                 summary: No syslog from {{ $labels.host }}
               isPaused: false
+            - uid: telegraf-input-hung
+              title: Telegraf Input Hung
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: efdqk4ygmww00d
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    rawSql: SELECT host, input, CASE WHEN durations = 1 OR missed >= 57 THEN missed ELSE 0 END AS value FROM (SELECT host, input, COUNT(DISTINCT gather_time_ns) AS durations, last_value(gather_timeouts ORDER BY time) - first_value(gather_timeouts ORDER BY time) AS missed FROM internal_gather WHERE time >= now() - interval '10 minutes' AND input NOT IN ('system', 'kubernetes', 'filecount') GROUP BY host, input)
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 0
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                description: '{{ $labels.host }} is up, but its Telegraf {{ $labels.input }} input missed {{ $values.A.Value }} collections in the last 10 minutes, so its metrics have stopped. Restart Telegraf there: `systemctl restart telegraf`, or `launchctl kickstart -k system/com.influxdata.telegraf` on a Mac. If it hangs again, find what it waits on: on a Mac, netstat runs lsof, which sticks on a dead network mount.'
+                summary: 'Telegraf''s {{ $labels.input }} input on {{ $labels.host }} has hung'
+              isPaused: false
         - orgId: 1
           name: disk
           folder: Alerting
@@ -1070,6 +1205,55 @@ data:
               annotations:
                 description: 'The kernel on {{ $labels.host }} logged {{ $values.A.Value }} I/O or filesystem errors for {{ $labels.dev }} in 15 minutes. On a Pi''s SD card (mmcblk0) that usually means the card is failing, so take a backup and replace it; on a USB disk, check the cable and enclosure.'
                 summary: 'Disk errors on {{ $labels.host }} ({{ $labels.dev }})'
+              isPaused: false
+            - uid: nas-nearly-full
+              title: NAS Nearly Full
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: efdqk4ygmww00d
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    rawSql: SELECT path, MAX(used_percent) AS value FROM disk WHERE path = '/mnt/Backups' AND fstype = 'cifs' AND time >= now() - interval '5 minutes' GROUP BY path
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 85
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                          unloadEvaluator:
+                            params:
+                                - 83
+                            type: lt
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 15m
+              annotations:
+                description: 'The NAS is {{ printf "%.1f" $values.A.Value }}% full. Every share is on the same volume, so once it fills, backups and everything else that writes to the NAS fail; clears below 83%'
+                summary: The NAS is above 85% full
+              labels:
+                severity: warning
               isPaused: false
         - orgId: 1
           name: docker
@@ -1266,7 +1450,7 @@ data:
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: "_time:5m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} RouterName:=\"metrics_influxdb3-api_0@kubernetescrd\" DownstreamStatus:=429 | stats count() as value"
+                    expr: "_time:5m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} RouterName:=\"metrics_influxdb3-api_0@kubernetescrd\" RequestPath:in(\"/api/v3/write_lp\", \"/api/v2/write\", \"/write\") DownstreamStatus:=429 | stats count() as value"
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
@@ -1297,8 +1481,8 @@ data:
               labels:
                 severity: critical
               annotations:
-                description: A client hit rate-limit-driver-write. Drivers drop a batch after one retry and Telegraf retries from its buffer; find the client in the edge access log and raise the limit if it was legitimate
-                summary: 'Traefik refused {{ $values.A.Value }} InfluxDB writes in 5 minutes'
+                description: A client hit rate-limit-driver-write, or InfluxDB itself refused the write, which the edge access log shows as OriginStatus 429. Drivers drop a batch after one retry and Telegraf retries from its buffer; find the client in that log, and raise the limit if it was legitimate
+                summary: '{{ $values.A.Value }} InfluxDB writes were refused in 5 minutes'
               isPaused: false
             - uid: edge-rate-limit-lan
               title: Edge Rate Limit Hit (LAN)
@@ -1311,7 +1495,7 @@ data:
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: "_time:10m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} DownstreamStatus:=429 (ClientHost:ipv4_range(\"10.0.0.0/8\") OR ClientHost:ipv4_range(\"172.16.0.0/12\") OR ClientHost:ipv4_range(\"192.168.0.0/16\")) | stats by (RouterName) count() as value"
+                    expr: "_time:10m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} DownstreamStatus:=429 OriginStatus:=0 (ClientHost:ipv4_range(\"10.0.0.0/8\") OR ClientHost:ipv4_range(\"172.16.0.0/12\") OR ClientHost:ipv4_range(\"192.168.0.0/16\")) | stats by (RouterName) count() as value"
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
@@ -1356,7 +1540,7 @@ data:
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: "_time:15m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} DownstreamStatus:in(413, 429) RouterName:~\"^webhooks-openclaw-webhook-proxy-hooks-|^mqtt-node-red-hook-|^youtrack_youtrack-api_0@\" | stats by (RouterName) count() as value"
+                    expr: "_time:15m {kubernetes.container_name=\"traefik\",kubernetes.pod_namespace=\"edge\"} DownstreamStatus:in(413, 429) OriginStatus:=0 RouterName:~\"^webhooks-openclaw-webhook-proxy-hooks-|^mqtt-node-red-hook-|^youtrack_youtrack-api_0@\" | stats by (RouterName) count() as value"
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
@@ -1884,6 +2068,56 @@ data:
                 summary: '{{ $labels.host }} is swapping heavily'
               isPaused: false
         - orgId: 1
+          name: network
+          folder: Alerting
+          interval: 5m
+          rules:
+            - uid: dhcp-reservations-lost
+              title: DHCP Reservations Lost
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 86400
+                    to: 0
+                  datasourceUid: cftwyt4v96tj4b
+                  model:
+                    editorMode: code
+                    format: table
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    rawSql: SELECT network, max(reservations) - last_value(reservations ORDER BY time) AS value FROM unifi_reservations WHERE time >= now() - interval '24 hours' GROUP BY network
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 600
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 1
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: Alerting
+              execErrState: Error
+              for: 10m
+              labels:
+                severity: warning
+              annotations:
+                description: 'UniFi holds {{ $values.A.Value }} fewer fixed-IP reservations on {{ $labels.network }} than it did in the last 24 hours. Each device that lost one can take a new address when it next reconnects or renews its lease, within a day, so put them back first. The admin activity in the UniFi system log names each client. This clears when they are back, or 24 hours after the loss. If the number is 0 or missing, the unifi-collector pod in metrics has sent no counts for a day.'
+                summary: '{{ $values.A.Value }} DHCP reservations gone from {{ $labels.network }}'
+              isPaused: false
+        - orgId: 1
           name: power
           folder: Alerting
           interval: 1m
@@ -2332,6 +2566,14 @@ data:
               object_matchers:
                 - ['alertname', '=', 'Low Battery (Warning)']
               repeat_interval: 72h
+            - receiver: Discord
+              object_matchers:
+                - ['alertname', '=', 'NAS Nearly Full']
+              repeat_interval: 72h
+            - receiver: Discord
+              object_matchers:
+                - ['alertname', '=', 'Backup Failed (Proxmox)']
+              group_interval: 4h
     muteTimes:
         - orgId: 1
           name: wan-ups overload
