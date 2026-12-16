@@ -17,11 +17,14 @@ Measurements and their tags:
   unifi_events  key[,client]      event counts per poll window, plus a
                             _heartbeat row every poll so a quiet window
                             reads differently from a missed one
+  unifi_reservations  network  fixed-IP reservations in each network's subnet,
+                            sampled on the EVENTS_INTERVAL cadence
 
 Every measurement carries at least one tag: InfluxDB 3 drops rows from
 tagless tables when the write-ahead log is persisted to parquet.
 """
 
+import ipaddress
 import os
 import time
 
@@ -333,6 +336,29 @@ def collect_clients(lines):
     )
 
 
+def collect_reservations(lines):
+    """Count each network's fixed-IP reservations, zero included.
+
+    Matched by subnet: most client records with a reservation carry no
+    network_id, or one the controller no longer has.
+    """
+    subnets = {
+        network["name"]: ipaddress.ip_network(network["ip_subnet"], strict=False)
+        for network in api_get("rest/networkconf")
+        if network.get("ip_subnet")
+    }
+    counts = dict.fromkeys(subnets, 0)
+    for client in api_get("rest/user"):
+        if not client.get("use_fixedip") or not client.get("fixed_ip"):
+            continue
+        address = ipaddress.ip_address(client["fixed_ip"])
+        for name, subnet in subnets.items():
+            if address in subnet:
+                counts[name] += 1
+    for name, count in counts.items():
+        lines.append(line("unifi_reservations", {"network": name}, {"reservations": count}))
+
+
 def collect_events(lines, window_seconds):
     now_ms = int(time.time() * 1000)
     events = api_post(
@@ -436,6 +462,7 @@ def main():
     previous_ports = {}
     last_events = 0.0
     last_wan_health = 0.0
+    last_reservations = 0.0
     while True:
         started = time.time()
         lines = []
@@ -457,6 +484,13 @@ def main():
                 last_wan_health = started
             except Exception as error:
                 log(f"collect wan health failed: {error}")
+
+        if started - last_reservations >= EVENTS_INTERVAL:
+            try:
+                collect_reservations(lines)
+                last_reservations = started
+            except Exception as error:
+                log(f"collect reservations failed: {error}")
 
         if started - last_events >= EVENTS_INTERVAL:
             window = int(started - last_events) if last_events else EVENTS_INTERVAL
