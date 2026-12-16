@@ -1,13 +1,13 @@
 ---
 # Graphiti's sign-in: lets through only requests carrying a Keycloak access token
-# from a member of the graphiti group, which Claude gets by signing in to the
+# from a member of the owner group, which Claude gets by signing in to the
 # graphiti-mcp client, and answers others with a 401 rather than a sign-in page.
 # The realm, the cookie secret, and the document and header that tell Claude where
 # to sign in are in graphiti.vault.yaml. graphiti-mcp is a public client, so the
 # client-secret there is a placeholder: this proxy checks tokens and never signs
 # anyone in. OpenClaw, which can't sign in to Keycloak, gets in instead as the
 # openclaw user of the htpasswd file in graphiti.vault.yaml, by Basic auth, and is
-# placed in the graphiti group.
+# placed in the owner group.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -50,12 +50,12 @@ spec:
         - file:///well-known/#/.well-known/
     extraArgs:
       provider: keycloak-oidc
-      allowed-group: graphiti
+      allowed-group: owner
       # Claude's tokens name the client they were issued to in azp; aud names only Keycloak's account service.
       oidc-audience-claim: azp
       skip-jwt-bearer-tokens: true
       htpasswd-file: /htpasswd/users
-      htpasswd-user-group: graphiti
+      htpasswd-user-group: owner
       display-htpasswd-form: false
       api-route: ^/
       skip-auth-route: GET=^/\.well-known/oauth-protected-resource

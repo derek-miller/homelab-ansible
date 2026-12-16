@@ -349,10 +349,11 @@ spec:
                     X-Auth-Request-Preferred-Username: ""
                     X-Auth-Request-Groups: ""
                     X-Auth-Request-Access-Token: ""
+              # For admins only, so a route that names no group starts closed.
               oauth-verify:
                 forwardAuth:
-                  # Its root, unlike /oauth2/auth, sends a signed-out browser on to Keycloak.
-                  address: http://oauth2-proxy.edge.svc.cluster.local/
+                  # The proxy's root, unlike /oauth2/auth, sends a signed-out browser on to Keycloak.
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=admins
                   trustForwardHeader: false
                   authResponseHeadersRegex: ^X-Auth-Request-
               oauth-verify-any:
@@ -473,7 +474,7 @@ spec:
         middlewares:
           - name: rate-limit-console@file
           - name: strip-auth-request@file
-          - name: oauth-verify@file
+          - name: oauth-verify-infra@file
     certificatesResolvers:
       letsencrypt:
         acme:
