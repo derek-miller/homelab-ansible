@@ -555,11 +555,7 @@ The other node still holds the disks from before the restore. They share no snap
 pvesr delete 100-0
 ```
 
-Once `pvesr list` no longer shows it, `make run-proxmox tags=proxmox-cluster` makes it again, and its first run copies the disks whole. Then hand the VM back to HA, which starts it:
-
-```bash
-ha-manager set vm:100 --state started
-```
+Once `pvesr list` no longer shows it, run `make run-proxmox tags=proxmox-cluster`. That hands the VM back to HA, which starts it, and makes the job again, whose first run copies the disks whole.
 
 ## docker-volume-backup on a Pi is unhealthy
 
