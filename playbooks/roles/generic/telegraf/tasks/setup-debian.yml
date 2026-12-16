@@ -11,6 +11,12 @@
     path: /etc/apt/sources.list.d/influxdata.list
     state: absent
 
+- name: install the influxdata apt key
+  include_role:
+    name: generic/apt-keyring
+  vars:
+    apt_keyring: influxdata.asc
+
 - name: add influxdata repository
   deb822_repository:
     name: influxdata
@@ -18,7 +24,7 @@
     uris: https://repos.influxdata.com/debian
     suites: stable
     components: main
-    signed_by: https://repos.influxdata.com/influxdata-archive.key
+    signed_by: /etc/apt/keyrings/influxdata.asc
     install_python_debian: yes
   register: _influxdata_repo
 

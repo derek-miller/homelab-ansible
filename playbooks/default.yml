@@ -96,7 +96,12 @@
 
 - hosts: docker
   roles:
+    - role: generic/apt-keyring
+      apt_keyring: docker.asc
+      tags:
+        - docker-daemon
     - role: galaxy/docker
+      docker_apt_gpg_key: /etc/apt/keyrings/docker.asc
       # Necessary so telegraf can read from the socket
       docker_users: "{{ additional_docker_users|default([]) + ['telegraf'] }}"
       docker_packages_state: latest

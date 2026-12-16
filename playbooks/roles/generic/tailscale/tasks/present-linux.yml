@@ -1,9 +1,18 @@
 ---
+- name: install the tailscale apt key
+  include_role:
+    name: generic/apt-keyring
+  vars:
+    apt_keyring: tailscale.gpg
+  when: ansible_os_family == 'Debian'
+
 # artis3n parses `tailscale status`, which a dry run never produces, so a dry
 # run would fail every host here.
 - name: install and configure tailscale (artis3n)
   include_role:
     name: artis3n.tailscale.machine
+  vars:
+    tailscale_apt_signkey: /etc/apt/keyrings/tailscale.gpg
   when: not ansible_check_mode
 
 - name: note that dry runs don't preview tailscale
