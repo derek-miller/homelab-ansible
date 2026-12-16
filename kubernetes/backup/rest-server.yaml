@@ -48,6 +48,7 @@ spec:
             - --path=/data
             - --htpasswd-file=/etc/rest-server/htpasswd
             - --private-repos
+            - --log=-
           ports:
             - name: http
               containerPort: 8000
