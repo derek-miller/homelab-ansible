@@ -66,9 +66,6 @@ spec:
               value: "true"
             - name: GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN
               value: "true"
-            # Links the account the auth proxy made to the person's first Keycloak sign-in.
-            - name: GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP
-              value: "true"
             - name: GF_DATABASE_WAL
               value: "true"
             # An info line for every query a rule or panel runs.
