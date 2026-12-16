@@ -94,6 +94,7 @@ flux_registry_htpasswd: !vault |
 flux_web_base_url: "https://flux.{{ cloudflare_zone }}"
 flux_web_issuer_url: "https://auth.{{ cloudflare_zone }}/realms/{{ cloudflare_zone }}"
 flux_web_client_id: oauth2-proxy
+flux_web_groups: [infra, admins]
 flux_web_client_secret: !vault |
           $ANSIBLE_VAULT;1.1;AES256
           36616331613139633461646566656633643736663438666338303132303636343635616135623933

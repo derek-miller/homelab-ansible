@@ -31,6 +31,8 @@ flux_web_issuer_url: ""
 flux_web_client_id: ""
 flux_web_client_secret: ""
 flux_web_admin: ""
+# The OIDC groups that may sign in to it. Empty lets in anyone the issuer does.
+flux_web_groups: []
 
 # A registry whose images the deploy pins as well: {name, host, username,
 # password}, where name is how kubernetes/ refers to it and host is where it
