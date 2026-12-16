@@ -380,6 +380,11 @@ spec:
                   address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=media,admins
                   trustForwardHeader: false
                   authResponseHeadersRegex: ^X-Auth-Request-
+              oauth-verify-owner:
+                forwardAuth:
+                  address: http://oauth2-proxy.edge.svc.cluster.local/?allowed_groups=owner
+                  trustForwardHeader: false
+                  authResponseHeadersRegex: ^X-Auth-Request-
               oauth-verify-finitelabs:
                 forwardAuth:
                   address: http://oauth2-proxy-finitelabs.edge.svc.cluster.local/
