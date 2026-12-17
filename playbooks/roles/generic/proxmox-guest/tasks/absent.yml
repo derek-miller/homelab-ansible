@@ -12,6 +12,7 @@
 
 - name: remove the template
   command: "qm destroy {{ proxmox_guest_template_vmid }} --purge"
+  changed_when: true
   when: proxmox_guest_template_check.rc == 0
 
 - name: remove the cached cloud image

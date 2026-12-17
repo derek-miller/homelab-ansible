@@ -3,12 +3,14 @@
   template:
     src: systemd_mount.j2
     dest: /etc/systemd/system/{{ smb_mount_service_name }}.mount
+    mode: '0644'
   register: systemd_mount_result
 
 - name: configure {{ smb_mount_service_name }}.automount service
   template:
     src: systemd_automount.j2
     dest: /etc/systemd/system/{{ smb_mount_service_name }}.automount
+    mode: '0644'
   register: systemd_automount_result
 
 - when: systemd_mount_result.changed or systemd_automount_result.changed

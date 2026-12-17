@@ -198,6 +198,7 @@
           command: k3s kubectl apply -f -
           args:
             stdin: "{{ lookup('template', 'restore-pod.yaml.jinja2') }}"
+          changed_when: true
 
         - name: "{{ move.label }} | wait for it"
           command: "k3s kubectl -n {{ move.label }} wait pod/{{ _flux_restore_pod }} --for=condition=Ready --timeout=5m"
@@ -216,6 +217,7 @@
 
         - name: "{{ move.label }} | remove the pod"
           command: "k3s kubectl -n {{ move.label }} delete pod {{ _flux_restore_pod }} --timeout=2m"
+          changed_when: true
 
     - name: "{{ move.label }} | refuse a claim it has no snapshot of"
       fail:
@@ -245,6 +247,7 @@
 
         - name: "{{ move.label }} | stop its pods"
           command: "k3s kubectl -n {{ move.label }} delete pods --all --wait=true --timeout=5m"
+          changed_when: true
 
         - name: "{{ move.label }} | note the restore"
           set_fact:
@@ -255,6 +258,7 @@
           command: >-
             k3s kubectl annotate persistentvolume {{ _flux_restore_moving | map(attribute='name') | map('quote') | join(' ') }}
             {{ _flux_restore_annotation }}=true --overwrite
+          changed_when: true
           when:
             - _flux_restore_lost
             - _flux_restore_moving | length > 0
@@ -268,6 +272,7 @@
           loop: "{{ _flux_restore_moving | selectattr('remake') | list }}"
           loop_control:
             label: "{{ item.claim }}"
+          changed_when: true
           when: _flux_restore_lost
 
         - name: "{{ move.label }} | restore its volumes on {{ _flux_restore_to }}"
@@ -279,6 +284,7 @@
               command: k3s kubectl apply -f -
               args:
                 stdin: "{{ lookup('template', 'restore-pod.yaml.jinja2') }}"
+              changed_when: true
 
             - name: "{{ move.label }} | wait for it"
               command: "k3s kubectl -n {{ move.label }} wait pod/{{ _flux_restore_pod }} --for=condition=Ready --timeout=5m"
@@ -303,6 +309,7 @@
               loop: "{{ _flux_restore_picks | rejectattr('tar') | list }}"
               loop_control:
                 label: "{{ item.claim }}"
+              changed_when: true
 
             # The tar holds the folder's contents, not the folder itself, so the app sets its owner and mode.
             # Files near the top go first, so a delete cut off part way never leaves one such as influxdb3's licence,
@@ -315,11 +322,13 @@
               loop: "{{ _flux_restore_picks | selectattr('tar') | list }}"
               loop_control:
                 label: "{{ item.claim }}"
+              changed_when: true
 
         - name: "{{ move.label }} | delete its volumes on {{ _flux_restore_from }}"
           command: >-
             k3s kubectl delete persistentvolume {{ _flux_restore_gone_pvs | map(attribute='name') | map('quote') | join(' ') }}
             --ignore-not-found --timeout=2m
+          changed_when: true
           when: _flux_restore_gone_pvs | length > 0
 
         - name: "{{ move.label }} | put its label on {{ _flux_restore_to }}"

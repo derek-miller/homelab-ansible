@@ -10,6 +10,7 @@
 
 - name: hand the node back before removing the lan watchdog
   command: ha-manager crm-command node-maintenance disable {{ inventory_hostname }}
+  changed_when: true
   when:
     - _proxmox_lan_watchdog_state.content is defined
     - (_proxmox_lan_watchdog_state.content | b64decode | from_json).owns_maintenance | default(false)

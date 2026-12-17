@@ -10,6 +10,7 @@
 # without it the device could never be logged out and stays in the tailnet.
 - name: log the node out of the tailnet
   command: tailscale logout
+  changed_when: true
   when: _tailscaled_plist.stat.exists
 
 - name: unload tailscaled

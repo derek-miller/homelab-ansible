@@ -107,9 +107,12 @@
 - name: unmount device from stale location
   # A block device can be mounted at several targets at once (findmnt returns
   # one line each), so iterate per-target via stdout_lines rather than treating
-  # the whole multi-line stdout as a single path. shell (not command) so paths
-  # with spaces like "/media/pi/Extreme Pro" survive as one argument via quote.
-  shell: "/usr/bin/umount {{ item.1 | trim | quote }}"
+  # the whole multi-line stdout as a single path. quote keeps paths with spaces
+  # like "/media/pi/Extreme Pro" as one argument.
+  command: "/usr/bin/umount {{ item.1 | trim | quote }}"
+  args:
+    expand_argument_vars: false
+  changed_when: true
   when:
     - item.1 | trim | length > 0
     - (item.1 | trim) != item.0.item.path

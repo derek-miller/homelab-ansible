@@ -138,6 +138,7 @@
       shell: "{{ homebridge_npm_bin }} rebuild && {{ _hb_load_pty }}"
       args:
         chdir: "{{ _hb_ui_dir }}"
+      changed_when: true
       environment:
         PATH: "{{ homebridge_node_bin | dirname }}:/usr/bin:/bin:/usr/sbin:/sbin"
       when: _hb_update_node is changed or _hb_ui_pty.rc != 0

@@ -1,0 +1,11 @@
+---
+profile: min
+offline: true
+enable_list:
+  - no-changed-when
+  - risky-file-permissions
+  - command-instead-of-shell
+exclude_paths:
+  - kubernetes/
+  - playbooks/collections/
+  - playbooks/roles/galaxy/

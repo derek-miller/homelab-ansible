@@ -13,6 +13,7 @@
   loop: "{{ _flux_manifest_files.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: "{{ item.item }}"
+  changed_when: true
 
 - name: list the Flux Operator's CRDs
   command: k3s kubectl get crd -o name
@@ -24,6 +25,7 @@
 - name: delete the Flux Operator's CRDs
   command: "k3s kubectl delete --ignore-not-found {{ item | quote }}"
   loop: "{{ _flux_crds.stdout_lines | default([]) | select('search', '\\.fluxcd\\.controlplane\\.io$') | list }}"
+  changed_when: true
 
 - name: delete the namespace the operator's chart created
   command: k3s kubectl delete namespace --ignore-not-found --wait --timeout=5m flux-system

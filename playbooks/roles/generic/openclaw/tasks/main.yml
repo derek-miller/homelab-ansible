@@ -9,6 +9,7 @@
   command:
     argv: [openclaw, config, patch, --stdin]
     stdin: "{{ {'hooks': openclaw_hooks} | to_json }}"
+  changed_when: true
   become_user: "{{ openclaw_user }}"
   vars:
     openclaw_current_hooks: "{{ (openclaw_current.content | b64decode | from_json).hooks | default({}) }}"
@@ -19,6 +20,7 @@
   command:
     argv: [openclaw, config, patch, --stdin]
     stdin: "{{ {'channels': {'discord': openclaw_discord}} | to_json }}"
+  changed_when: true
   become_user: "{{ openclaw_user }}"
   vars:
     openclaw_current_discord: "{{ ((openclaw_current.content | b64decode | from_json).channels | default({})).discord | default({}) }}"

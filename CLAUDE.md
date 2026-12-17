@@ -21,6 +21,7 @@ make run tags=docker    # Limit to a tag (implies --skip-tags=base,common)
 make run tags=flux      # Deploy only the k3s apps in kubernetes/
 make dry-run            # --check
 make lint               # yamllint (CI requires lint and test)
+make ansible-lint       # The rules .ansible-lint enables
 make test               # Role test suites
 make check              # lint + test + syntax check
 make bootstrap hosts=<host> user=<user>

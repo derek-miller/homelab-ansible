@@ -127,6 +127,7 @@
           loop: "{{ _flux_move_pvs | map(attribute='claim') | select | list }}"
           loop_control:
             label: "{{ move.label }}"
+          changed_when: true
           no_log: true
 
         - name: "{{ move.label }} | delete its volumes"
@@ -134,10 +135,12 @@
           loop: "{{ _flux_move_pvs | map(attribute='name') | list }}"
           loop_control:
             label: "{{ move.label }}"
+          changed_when: true
           no_log: true
 
         - name: "{{ move.label }} | stop its pods"
           command: "k3s kubectl -n {{ move.label }} delete pods --all --wait=true --timeout=5m"
+          changed_when: true
           no_log: true
 
         - name: "{{ move.label }} | wait for its volumes to be released"
@@ -157,6 +160,7 @@
               file:
                 path: "{{ k3s_migrate_transit_dir }}"
                 state: directory
+                mode: "0755"
               delegate_to: "{{ move.from }}"
               become: true
 
@@ -171,6 +175,7 @@
                 label: "{{ move.label }}"
                 index_var: index
               register: _flux_move_archives
+              changed_when: true
               failed_when: false
               no_log: true
 
@@ -196,6 +201,7 @@
                 label: "{{ move.label }}"
                 index_var: index
               register: _flux_move_restores
+              changed_when: true
               failed_when: false
               no_log: true
 
@@ -247,6 +253,7 @@
           loop_control:
             label: "{{ move.label }}"
           register: _flux_move_aside
+          changed_when: true
           failed_when: false
           no_log: true
 

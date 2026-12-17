@@ -13,3 +13,4 @@
   loop: "{{ _flux_place_changes | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  changed_when: true

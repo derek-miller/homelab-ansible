@@ -90,6 +90,10 @@ requirements-init.txt: requirements-init.in
 lint:
 	yamllint --strict .
 
+.PHONY: ansible-lint
+ansible-lint:
+	ANSIBLE_ROLES_PATH=playbooks/roles ansible-lint
+
 # Role test suites are plain-stdlib scripts, so they run in the same minimal
 # venv CI's lint job builds. Three review rounds of watchdog findings were all
 # expressible in this suite; it is a gate, not a courtesy.
@@ -100,7 +104,7 @@ test:
 	done; [ "$$found" = 1 ] || { echo "no test suites found"; exit 1; }
 
 .PHONY: check
-check: lint test
+check: lint ansible-lint test
 	$(ansible_playbook_cmd) --syntax-check
 
 .PHONY: bootstrap

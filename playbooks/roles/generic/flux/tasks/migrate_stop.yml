@@ -6,12 +6,14 @@
   block:
     - name: "{{ move.label }} | pause Flux"
       command: flux suspend kustomization apps -n flux-system
+      changed_when: true
 
     - name: "{{ move.label }} | pause its charts"
       command: "flux suspend helmrelease {{ item | quote }} -n {{ move.label }}"
       loop: "{{ _flux_move_charts }}"
       loop_control:
         label: "{{ move.label }}"
+      changed_when: true
       no_log: true
 
     - name: "{{ move.label }} | note its workloads' replicas on them"
@@ -21,12 +23,14 @@
       loop: "{{ _flux_move_workloads }}"
       loop_control:
         label: "{{ move.label }}"
+      changed_when: true
       no_log: true
 
     # A backup or scheduled job started meanwhile would claim a volume or save a half-written one; Flux puts them
     # back when it resumes. Foreground, so a scheduled job's pods are gone before the volumes are touched.
     - name: "{{ move.label }} | pause its backups and scheduled jobs"
       command: "k3s kubectl -n {{ move.label }} delete schedules.k8up.io,cronjobs --all --cascade=foreground --timeout=2m"
+      changed_when: true
 
     # A pod started while the label moves or is restored would claim its volumes.
     - name: "{{ move.label }} | scale its workloads to zero"
@@ -34,4 +38,5 @@
       loop: "{{ _flux_move_workloads }}"
       loop_control:
         label: "{{ move.label }}"
+      changed_when: true
       no_log: true

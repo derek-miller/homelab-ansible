@@ -49,6 +49,7 @@
   block:
     - name: tell HA the resources on {{ node }} are intentionally stopped
       command: "ha-manager set {{ item }} --state stopped"
+      changed_when: true
       loop: "{{ ha_here.stdout_lines }}"
       delegate_to: "{{ witness }}"
       when: proxmox_reboot_ha_mode == 'downtime'
@@ -56,6 +57,7 @@
     # Migration runs its own final replication sync.
     - name: put {{ node }} into HA maintenance
       command: "ha-manager crm-command node-maintenance enable {{ node }}"
+      changed_when: true
       delegate_to: "{{ witness }}"
       when: proxmox_reboot_ha_mode == 'migrate'
 
@@ -109,12 +111,14 @@
     # stays down.
     - name: hand the resources on {{ node }} back to HA
       command: "ha-manager set {{ item }} --state started"
+      changed_when: true
       loop: "{{ ha_here.stdout_lines }}"
       delegate_to: "{{ witness }}"
       when: proxmox_reboot_ha_mode == 'downtime'
 
     - name: take {{ node }} out of HA maintenance
       command: "ha-manager crm-command node-maintenance disable {{ node }}"
+      changed_when: true
       delegate_to: "{{ witness }}"
       when: proxmox_reboot_ha_mode == 'migrate'
 

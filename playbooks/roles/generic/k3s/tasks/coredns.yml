@@ -13,6 +13,7 @@
 # manifest naming the Deployment would fight k3s's own.
 - name: scale CoreDNS to {{ k3s_coredns_replicas }}
   command: k3s kubectl -n kube-system scale deployment coredns --replicas={{ k3s_coredns_replicas }}
+  changed_when: true
   when:
     - not ansible_check_mode
     - _k3s_coredns.stdout | int != k3s_coredns_replicas | int

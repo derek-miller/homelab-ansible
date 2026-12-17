@@ -122,6 +122,7 @@
     --roles {{ item.roleid }}
     --users {{ item.ugid }}
     --propagate {{ item.propagate | default(1) }}
+  changed_when: true
   loop: "{{ proxmox_acls }}"
   loop_control:
     label: "{{ item.ugid }} -> {{ item.roleid }} on {{ item.path }}"
@@ -145,6 +146,7 @@
     --state {{ item.state | default('started') }}
     --max_restart {{ item.max_restart | default(1) }}
     --max_relocate {{ item.max_relocate | default(1) }}
+  changed_when: true
   loop: "{{ proxmox_ha_resources }}"
   loop_control:
     label: "{{ item.sid }}"
@@ -159,6 +161,7 @@
     --state {{ item.state | default('started') }}
     --max_restart {{ item.max_restart | default(1) }}
     --max_relocate {{ item.max_relocate | default(1) }}
+  changed_when: true
   loop: "{{ proxmox_ha_resources }}"
   loop_control:
     label: "{{ item.sid }}"
@@ -188,6 +191,7 @@
     --resources {{ item.resources }}
     --nodes "{{ item.nodes }}"
     --strict {{ item.strict | default(0) }}
+  changed_when: true
   loop: "{{ proxmox_ha_rules }}"
   loop_control:
     label: "{{ item.rule }}"
@@ -202,6 +206,7 @@
     --resources {{ item.resources }}
     --nodes "{{ item.nodes }}"
     --strict {{ item.strict | default(0) }}
+  changed_when: true
   loop: "{{ proxmox_ha_rules }}"
   loop_control:
     label: "{{ item.rule }}"
@@ -256,6 +261,7 @@
       command: >-
         pvesr create-local-job {{ item.vmid }}-0 {{ item.target }}
         --schedule "{{ proxmox_replication_schedule }}"
+      changed_when: true
       loop: "{{ proxmox_replication_plan }}"
       loop_control:
         label: "{{ item.name }} ({{ item.vmid }}) {{ item.source }} -> {{ item.target }}"
@@ -316,6 +322,7 @@
 
 - name: add roles
   command: "pveum role add {{ item.roleid }} --privs {{ item.privs | join(',') }}"
+  changed_when: true
   loop: "{{ proxmox_roles }}"
   loop_control:
     label: "{{ item.roleid }}"
@@ -324,6 +331,7 @@
 # Without --append, modify replaces the role's privileges outright.
 - name: converge roles
   command: "pveum role modify {{ item.roleid }} --privs {{ item.privs | join(',') }}"
+  changed_when: true
   loop: "{{ proxmox_roles }}"
   loop_control:
     label: "{{ item.roleid }}"
@@ -341,6 +349,7 @@
     --roles {{ item.roleid }}
     --tokens {{ proxmox_api_user }}!{{ proxmox_api_token_id }}
     --propagate 0
+  changed_when: true
   loop: "{{ proxmox_api_token_acls }}"
   loop_control:
     label: "{{ item.roleid }} on {{ item.path }}"
@@ -357,6 +366,7 @@
     pveum acl delete {{ item.path }}
     --roles {{ item.roleid }}
     --tokens {{ item.ugid }}
+  changed_when: true
   loop: >-
     {{ proxmox_acl_current.stdout | default('[]', true) | from_json
        | selectattr('type', 'equalto', 'token')
@@ -377,6 +387,7 @@
     pveum user token modify {{ proxmox_api_user }} {{ proxmox_api_token_id }}
     --privsep 1
     --expire {{ (ansible_facts.date_time.epoch | int) + (proxmox_api_token_lifetime_days | int) * 86400 }}
+  changed_when: true
   when: >-
     (proxmox_api_token.privsep | default(0) | int) != 1
     or (proxmox_api_token.expire | default(0) | int)
@@ -395,6 +406,7 @@
   file:
     path: /etc/pve/firewall/cluster.fw
     state: touch
+    mode: "0640"
     access_time: preserve
     modification_time: preserve
 
