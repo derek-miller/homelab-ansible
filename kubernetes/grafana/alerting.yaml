@@ -2584,7 +2584,9 @@ data:
               location: America/Chicago
             - years: ['2026']
               months: ['december']
-              days_of_month: ['1:28']
+              location: America/Chicago
+            - years: ['2027']
+              months: ['january']
               location: America/Chicago
   templates.yaml: |
     apiVersion: 1
