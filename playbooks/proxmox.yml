@@ -18,12 +18,14 @@
         path: "{{ playbook_dir }}/../.ssh"
         mode: 0700
         state: directory
+      check_mode: no
 
     - name: copy the ansible private key out of the vault
       copy:
         src: "vault/{{ key_name }}"
         dest: "{{ playbook_dir }}/../.ssh/{{ key_name }}"
         mode: 0600
+      check_mode: no
   tags:
     - always
 
