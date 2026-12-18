@@ -1,6 +1,6 @@
 ---
 # No owner, group or mode: the file is a link into /etc/pve, which refuses them.
-- name: authorise the ansible key for root
+- name: authorise the ansible key for root  # noqa: risky-file-permissions
   lineinfile:
     path: /root/.ssh/authorized_keys
     line: "{{ lookup('file', ansible_surrogate_public_key_file) }}"
@@ -23,6 +23,7 @@
         --nodeid {{ proxmox_nodeid }}
         --link0 {{ proxmox_lan_address.split('/')[0] }}
         {{ _proxmox_corosync_link1 }}
+      changed_when: true
       when: inventory_hostname in groups['proxmox_primary']
 
     - name: wait for the primary to be quorate
@@ -64,6 +65,7 @@
         --nodeid {{ proxmox_nodeid }}
         --link0 {{ proxmox_lan_address.split('/')[0] }}
         {{ _proxmox_corosync_link1 }}
+      changed_when: true
       throttle: 1
       when: inventory_hostname not in groups['proxmox_primary']
 

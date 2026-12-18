@@ -96,6 +96,7 @@
       until: _flux_push is succeeded
       retries: 3
       delay: 20
+      changed_when: true
       when: _flux_diff.rc != 0 and not ansible_check_mode
 
     # Flux only orders the two by revision when they share a source, so the

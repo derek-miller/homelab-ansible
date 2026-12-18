@@ -1,6 +1,7 @@
 ---
 - name: reload network config
   command: ifreload -a
+  changed_when: true
   listen: reload network config
 
 # Renaming a live interface requires it to be down, so .link changes only take
@@ -16,10 +17,12 @@
 
 - name: reload udev rules
   command: udevadm control --reload
+  changed_when: true
   listen: reload udev rules
 
 - name: refresh subscription
   command: pvesubscription update
+  changed_when: true
   listen: refresh subscription
 
 - name: restart pvestatd
@@ -30,6 +33,7 @@
 
 - name: update initramfs
   command: update-initramfs -u -k all
+  changed_when: true
 
 - name: restart pve-lan-watchdog
   systemd:

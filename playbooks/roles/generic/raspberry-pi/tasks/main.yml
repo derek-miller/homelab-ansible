@@ -16,6 +16,7 @@
     line: "{{ item.option }}={{ item.value }}"
     insertafter: EOF
     create: true
+    mode: '0755'
     state: "{{ item.state|default('present') }}"
   with_items: "{{ raspberry_pi_boot_config_options }}"
   when: raspberry_pi_boot_config_options is defined
@@ -41,6 +42,7 @@
     line: "{{ item.option }}={{ item.value }}"
     insertafter: EOF
     create: true
+    mode: '0755'
     state: "{{ 'present' if raspberry_pi_poe_hat else 'absent' }}"
   with_items:
     - option: "dtparam=poe_fan_temp0"
@@ -80,27 +82,27 @@
   when: raspberry_pi_bluetooth is defined and raspberry_pi_bluetooth in (true, false)
 
 - name: enable/disable I2C
-  shell: "raspi-config nonint do_i2c {{ 0 if raspberry_pi_i2c else 1 }}"
+  command: "raspi-config nonint do_i2c {{ 0 if raspberry_pi_i2c else 1 }}"
   changed_when: false
   when: raspberry_pi_i2c is defined and raspberry_pi_i2c in (true, false)
 
 - name: enable/disable SPI
-  shell: "raspi-config nonint do_spi {{ 0 if raspberry_pi_spi else 1 }}"
+  command: "raspi-config nonint do_spi {{ 0 if raspberry_pi_spi else 1 }}"
   changed_when: false
   when: raspberry_pi_spi is defined and raspberry_pi_spi in (true, false)
 
 - name: enable/disable Camera
-  shell: "raspi-config nonint do_camera {{ 0 if raspberry_pi_camera else 1 }}"
+  command: "raspi-config nonint do_camera {{ 0 if raspberry_pi_camera else 1 }}"
   changed_when: false
   when: raspberry_pi_camera is defined and raspberry_pi_camera in (true, false)
 
 - name: enable/disable OneWire
-  shell: "raspi-config nonint do_onewire {{ 0 if raspberry_pi_onewire else 1 }}"
+  command: "raspi-config nonint do_onewire {{ 0 if raspberry_pi_onewire else 1 }}"
   changed_when: false
   when: raspberry_pi_onewire is defined and raspberry_pi_onewire in (true, false)
 
 - name: set WiFi country
-  shell: "raspi-config nonint do_wifi_country {{ raspberry_pi_wifi_country }}"
+  command: "raspi-config nonint do_wifi_country {{ raspberry_pi_wifi_country }}"
   changed_when: false
   when: raspberry_pi_wifi_country is defined
 
@@ -114,6 +116,7 @@
   template:
     src: cmdline.txt.j2
     dest: "{{ raspberry_pi_cmdline_path }}"
+    mode: '0755'
   vars:
     _raspberry_pi_cmdline_current: "{{ (_raspberry_pi_cmdline.content | b64decode).strip() }}"
   when: raspberry_pi_cmdline_extra_params is defined

@@ -115,6 +115,7 @@
       copy:
         src: "{{ item }}"
         dest: "/tmp/docker-image-builds/{{ image_name }}-{{ item | basename }}"
+        mode: '0644'
       loop: "{{ image_config.patches | default([]) }}"
 
     - name: Apply patches for {{ image_name }}
@@ -129,12 +130,14 @@
       copy:
         src: "{{ image_config.dockerfile }}"
         dest: "/tmp/docker-image-builds/{{ image_name }}/Dockerfile"
+        mode: '0644'
       when: image_config.dockerfile is defined
 
     - name: Copy build files for {{ image_name }}
       copy:
         src: "{{ item }}"
         dest: "/tmp/docker-image-builds/{{ image_name }}/{{ item | basename }}"
+        mode: '0644'
       loop: "{{ image_config.build_files | default([]) }}"
 
     # no_log doesn't hide a failure's message, which here is the whole build

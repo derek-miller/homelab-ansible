@@ -50,4 +50,5 @@
 
 - name: clear the failed nut units
   command: systemctl reset-failed 'nut*'
+  changed_when: true
   when: failed_nut_units.stdout | trim | length > 0

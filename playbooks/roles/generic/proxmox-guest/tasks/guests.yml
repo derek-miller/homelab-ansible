@@ -152,6 +152,7 @@
   command: >-
     qm set {{ item.vmid }}
     --{{ item.iface }} {{ item.storage }}:{{ item.size | regex_replace('[^0-9]', '') }},discard=on
+  changed_when: true
   loop: "{{ proxmox_guest_disk_plan | selectattr('action', 'equalto', 'create') | list }}"
   loop_control:
     label: "{{ item.name }} {{ item.iface }} = {{ item.size }}"
@@ -159,6 +160,7 @@
 
 - name: grow undersized disks
   command: "qm disk resize {{ item.vmid }} {{ item.iface }} {{ item.size }}"
+  changed_when: true
   loop: "{{ proxmox_guest_disk_plan | selectattr('action', 'equalto', 'grow') | list }}"
   loop_control:
     label: "{{ item.name }} {{ item.iface }} -> {{ item.size }}"

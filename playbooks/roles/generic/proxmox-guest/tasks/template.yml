@@ -29,19 +29,24 @@
         --agent enabled=1
         --serial0 socket
         --vga serial0
+      changed_when: true
 
     - name: import the cloud image as the boot disk
       command: >-
         qm set {{ proxmox_guest_template_vmid }}
         --scsi0 {{ proxmox_guest_storage }}:0,import-from={{ proxmox_guest_image_path }},discard=on
+      changed_when: true
 
     - name: attach a cloud-init drive
       command: >-
         qm set {{ proxmox_guest_template_vmid }}
         --ide2 {{ proxmox_guest_storage }}:cloudinit
+      changed_when: true
 
     - name: set the boot order
       command: "qm set {{ proxmox_guest_template_vmid }} --boot order=scsi0"
+      changed_when: true
 
     - name: convert to a template
       command: "qm template {{ proxmox_guest_template_vmid }}"
+      changed_when: true

@@ -22,6 +22,7 @@
 
     - name: "{{ move.label }} | resume Flux"
       command: flux resume kustomization apps -n flux-system --wait=false
+      changed_when: true
 
     # A pod whose claim is not back yet waits for it.
     - name: "{{ move.label }} | put its workloads back"
@@ -29,6 +30,7 @@
       loop: "{{ _flux_resume_workloads }}"
       loop_control:
         label: "{{ move.label }}"
+      changed_when: true
       no_log: true
 
     # A chart renders a deleted claim again only on an upgrade, and one chart's pods may wait on another's.
@@ -43,6 +45,7 @@
         exit $rc
       args:
         executable: /bin/bash
+      changed_when: true
       when: _flux_resume_charts | length > 0
       no_log: true
 
@@ -53,6 +56,7 @@
       loop: "{{ _flux_resume_workloads }}"
       loop_control:
         label: "{{ move.label }}"
+      changed_when: true
       no_log: true
 
     - name: "{{ move.label }} | wait for its workloads"

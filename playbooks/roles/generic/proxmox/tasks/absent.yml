@@ -96,6 +96,7 @@
         pveum acl delete {{ item.path }}
         --roles {{ item.roleid }}
         --tokens {{ item.ugid }}
+      changed_when: true
       loop: >-
         {{ proxmox_acl_current.stdout | default('[]', true) | from_json
            | selectattr('type', 'equalto', 'token')
@@ -112,6 +113,7 @@
 
     - name: remove roles
       command: "pveum role delete {{ item.roleid }}"
+      changed_when: true
       loop: "{{ proxmox_roles }}"
       loop_control:
         label: "{{ item.roleid }}"

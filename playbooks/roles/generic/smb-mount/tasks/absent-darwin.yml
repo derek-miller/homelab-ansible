@@ -28,6 +28,7 @@
 
 - name: unmount the shares
   command: "/sbin/umount {{ smb_mount_darwin_target }}/{{ item }}"
+  changed_when: true
   become_user: "{{ mac_user }}"
   loop: "{{ smb_share_names }}"
   when: "' on ' ~ smb_mount_darwin_target ~ '/' ~ item ~ ' (smbfs,' in _smb_mount_table.stdout"

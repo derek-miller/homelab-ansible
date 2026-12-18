@@ -24,6 +24,7 @@
 
     - name: issue a certificate for the current fqdn
       command: pvecm updatecerts --force
+      changed_when: true
 
     - name: restart pveproxy onto the new certificate
       systemd:

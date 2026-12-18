@@ -45,6 +45,7 @@
 
 - name: "{{ volume_name }} | create docker volume"
   command: "docker volume create {{ full_volume_name }}"
+  changed_when: true
   when: volume_inspect.rc != 0
 
 # Before the extract, not after: the archive's own sidecars (older archives still
@@ -57,6 +58,7 @@
     -v {{ full_volume_name | quote }}:/restore
     alpine
     find /restore -type f \( -name '*-wal' -o -name '*-shm' -o -name '*-journal' \) -delete
+  changed_when: true
   when: >-
     volume_inspect.rc != 0
     or volume_contents.stdout | default('') | length == 0
@@ -77,6 +79,7 @@
     or volume_contents.stdout | default('') | length == 0
     or (docker_restore_volumes_force | bool)
   register: restore_result
+  changed_when: true
 
 - name: "{{ volume_name }} | fix volume root ownership to match contents"
   command: >-
@@ -84,4 +87,5 @@
     -v {{ full_volume_name }}:/volume
     alpine
     sh -c 'entry=$(ls -A /volume | head -1); if [ -n "$entry" ]; then owner=$(stat -c "%u:%g" "/volume/$entry"); chown "$owner" /volume; fi'
+  changed_when: true
   when: restore_result is changed
