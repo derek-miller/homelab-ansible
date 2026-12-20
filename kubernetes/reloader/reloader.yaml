@@ -49,3 +49,6 @@ spec:
       reloadStrategy: annotations
       # k3s rewrites CoreDNS's ConfigMap whenever a node changes.
       ignoreNamespaces: kube-system
+      deployment:
+        nodeSelector:
+          node-role.kubernetes.io/control-plane: "true"

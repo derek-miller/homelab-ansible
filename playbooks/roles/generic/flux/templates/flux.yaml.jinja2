@@ -16,6 +16,14 @@ spec:
   cluster:
     type: kubernetes
     networkPolicy: true
+  kustomize:
+    patches:
+      - target:
+          kind: Deployment
+        patch: |
+          - op: add
+            path: /spec/template/spec/nodeSelector/node-role.kubernetes.io~1control-plane
+            value: "true"
 ---
 apiVersion: v1
 kind: Service

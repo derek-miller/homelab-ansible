@@ -10,6 +10,8 @@ spec:
   targetNamespace: flux-system
   createNamespace: true
   valuesContent: |-
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: "true"
     web:
       # flux.yaml admits only the edge Traefik; the chart's own policy would admit every pod.
       networkPolicy:
