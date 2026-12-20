@@ -1276,7 +1276,7 @@ data:
                     intervalMs: 1000
                     maxDataPoints: 43200
                     rawQuery: true
-                    rawSql: SELECT host, coalesce("com.docker.swarm.service.name", container_name) AS container_name, AVG(usage_percent) AS value FROM docker_container_cpu WHERE cpu = 'cpu-total' AND time >= now() - interval '6 hours' GROUP BY host, 2 HAVING count(*) > 1000
+                    rawSql: SELECT host, coalesce("com.docker.swarm.service.name", container_name) AS container_name, approx_percentile_cont(usage_percent, 0.1) AS value FROM docker_container_cpu WHERE cpu = 'cpu-total' AND time >= now() - interval '6 hours' GROUP BY host, 2 HAVING count(*) > 1000
                     refId: A
                 - refId: B
                   relativeTimeRange:
@@ -1302,7 +1302,7 @@ data:
               execErrState: Error
               for: 15m
               annotations:
-                description: '{{ $labels.container_name }} on {{ $labels.host }} has averaged over 95% of one CPU core for the last 6 hours.'
+                description: '{{ $labels.container_name }} on {{ $labels.host }} has stayed over 95% of one CPU core for at least 90% of the last 6 hours.'
                 summary: '{{ $labels.container_name }} on {{ $labels.host }} has been using a full CPU core for hours'
               isPaused: false
             - uid: ffr7eiq03e48wf
