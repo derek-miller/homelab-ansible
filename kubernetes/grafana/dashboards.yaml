@@ -12749,9 +12749,9 @@ data:
                 "type": "influxdb",
                 "uid": "cftwyt4v96tj4b"
               },
-              "query": "SELECT $__dateBin(time) AS time, wan, avg(latency_avg_24h) AS latency, avg(availability_24h) AS avail FROM unifi_wan WHERE $__timeFilter(time) AND latency_avg_24h > 0 GROUP BY 1, wan ORDER BY 1",
+              "query": "SELECT $__dateBin(time) AS time, wan, avg(latency_avg_24h) AS latency, avg(availability_24h) AS avail FROM unifi_wan WHERE $__timeFilter(time) AND (latency_avg_24h IS NULL OR latency_avg_24h > 0) GROUP BY 1, wan ORDER BY 1",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, wan, avg(latency_avg_24h) AS latency, avg(availability_24h) AS avail FROM unifi_wan WHERE $__timeFilter(time) AND latency_avg_24h > 0 GROUP BY 1, wan ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, wan, avg(latency_avg_24h) AS latency, avg(availability_24h) AS avail FROM unifi_wan WHERE $__timeFilter(time) AND (latency_avg_24h IS NULL OR latency_avg_24h > 0) GROUP BY 1, wan ORDER BY 1",
               "refId": "A",
               "resultFormat": "time_series"
             }
