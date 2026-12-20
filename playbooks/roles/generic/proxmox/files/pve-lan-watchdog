@@ -20,7 +20,8 @@ node, escalating cheapest-first:
   1. probe   several LAN targets, not just the gateway, so a gateway reboot
              cannot trip anything
   2. bounce  ip link down/up on the LAN NIC: local, seconds, and what actually
-             cleared the 2026-07-31 e1000e TX hang
+             cleared the 2026-07-31 e1000e TX hang. Skipped while the node has
+             quorum and no peer has a healthy LAN, since the fault isn't here
   3. drain   ha-manager node-maintenance, live-migrating HA resources off over
              the fabric — gated on peers reporting a healthy LAN, so a
              switch-wide failure drains nobody
@@ -377,11 +378,13 @@ def healthy_peers(docs=None):
     drain: zero healthy peers means the fault looks LAN-wide, and draining
     onto an equally dark node helps nobody."""
     docs = docs if docs is not None else read_peer_docs()[0]
+    members = cluster_nodes()
     now = int(time.time())
     return sum(
         1
         for name, doc in docs.items()
         if name != NODE
+        and members.get(name)
         and doc.get("lan") == "healthy"
         and now - doc.get("ts", 0) <= PEER_FRESH_SECONDS
     )
@@ -855,6 +858,7 @@ def main():
                 "LAN down: %d consecutive failed probes of %s" % (fails, ",".join(PROBE_TARGETS)),
             )
             state["phase"] = DEGRADED
+            last_nag = now  # a switch reboot ends before the first reminder
             save_state(state)
             pending_event = ("lan_down", {"fails": fails, "targets": PROBE_TARGETS})
 
@@ -868,7 +872,12 @@ def main():
         # Still down. Re-confirm across the full threshold between escalations
         # so a bounce is followed by a real measurement, not an instant retry.
         elif phase == DEGRADED and fails >= FAIL_THRESHOLD:
-            if BOUNCE_ENABLED and bounces < BOUNCE_ATTEMPTS:
+            docs, _ = read_peer_docs()
+            peers = healthy_peers(docs)
+            # With quorum and no healthy peer the LAN is down for everyone, and a
+            # bounce cannot fix that. The attempts are kept for after it returns.
+            lan_wide = quorate and cluster_nodes() and peers < DRAIN_MIN_HEALTHY_PEERS
+            if BOUNCE_ENABLED and bounces < BOUNCE_ATTEMPTS and not lan_wide:
                 bounces += 1
                 log("warning", "bounce attempt %d of %d" % (bounces, BOUNCE_ATTEMPTS))
                 bounce()
@@ -876,8 +885,6 @@ def main():
                 fails = 0
                 continue
 
-            docs, _ = read_peer_docs()
-            peers = healthy_peers(docs)
             trips = recent_trips(state)
             nagging = now - last_nag >= NAG_SECONDS
 
@@ -889,6 +896,7 @@ def main():
                     pending_event = ("inquorate", {})
                     last_nag = now
             elif peers < DRAIN_MIN_HEALTHY_PEERS:
+                fails = 0  # so one late failure as the LAN returns can't trigger a bounce
                 if nagging:
                     log(
                         "warning",
