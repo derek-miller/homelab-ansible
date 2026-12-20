@@ -105,6 +105,7 @@ class Harness:
         m.publish = self.publish
         m.read_peer_docs = lambda: ({}, set())
         m.healthy_peers = lambda docs=None: self.peers
+        m.cluster_nodes = lambda: {"pve1": True, "pve2": True}
         m.reporter_tick = lambda state: None
         m.log = self.log
 
@@ -199,9 +200,53 @@ results.append(check("3 ends drained", h.phase(), "drained"))
 
 # 4. LAN-wide (no healthy peers): refuses to drain, emits the refusal.
 h = Harness(link_script=[(10, False)], peers=0).run(1200)
-results.append(check("4 no drain without peers", h.acts(), ["bounce", "bounce"]))
+results.append(check("4 neither bounces nor drains without peers", h.acts(), []))
 results.append(check("4 refusal emitted", "refused_lan_wide" in h.emitted(), True))
 results.append(check("4 still degraded", h.phase(), "degraded"))
+
+# 4b. A switch reboot or whole-rack boot: every NIC is left alone, one event each way.
+h = Harness(link_script=[(0, False), (240, True)], peers=0).run(600)
+results.append(check("4b LAN-wide outage touches nothing", h.acts(), []))
+results.append(check("4b events tell the story", h.emitted(), ["lan_down", "recovered"]))
+
+# 4c. The LAN comes back for the peers but not here: the bounces were kept for this.
+h = Harness(link_script=[(0, False)], bounce_fixes=True)
+h.mod.healthy_peers = lambda docs=None: int(h.clock.t >= 1_000_240)
+h.run(600)
+results.append(check("4c bounces once the peers are back", h.acts(), ["bounce"]))
+results.append(check("4c ends healthy", h.phase(), "healthy"))
+
+# 4c2. Switch ports come up seconds apart: this NIC returning 5-10 s after
+#      the peers' is still not bounced, wherever the probes fall.
+late = []
+for back in range(200, 230, 5):
+    for lag in (5, 10):
+        h = Harness(link_script=[(0, False), (back + lag, True)])
+        h.mod.healthy_peers = lambda docs=None, h=h, back=back: int(h.clock.t >= 1_000_000 + back)
+        h.run(600)
+        late += [(back, lag)] if h.acts() else []
+results.append(check("4c2 a NIC back seconds after its peers is not bounced", late, []))
+
+# 4d. Cut off from the peers too: their documents prove nothing, so it still bounces.
+h = Harness(link_script=[(0, False)], peers=0)
+h.mod.publish = lambda state, healthy, event=None: False
+h.run(600)
+results.append(check("4d inquorate still bounces", h.acts(), ["bounce", "bounce"]))
+
+# 4e. A peer that left the cluster cannot update its last "healthy" document,
+#     so only peers corosync shows online count.
+mod = load({"NODE": "pve1"})
+with open(MEMBERS_FILE, "w") as fh:
+    json.dump({"nodelist": {"pve1": {"online": 1}, "pve2": {"online": 1}, "pve5": {"online": 0}}}, fh)
+doc = {"lan": "healthy", "ts": int(time.time())}
+results.append(check("4e offline peer not counted", mod.healthy_peers({"pve5": doc}), 0))
+results.append(check("4e online peer counted", mod.healthy_peers({"pve2": doc}), 1))
+
+# 4f. pmxcfs stopped: no membership to judge by, so it still bounces.
+h = Harness(link_script=[(0, False)], peers=0)
+h.mod.cluster_nodes = lambda: {}
+h.run(600)
+results.append(check("4f no cluster filesystem still bounces", h.acts(), ["bounce", "bounce"]))
 
 # 5. Monitor mode: would_drain emitted, nothing done.
 h = Harness(env={"MODE": "monitor"}, link_script=[(10, False)]).run(1200)

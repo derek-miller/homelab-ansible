@@ -61,7 +61,7 @@ proxmox_lan_watchdog_recover_threshold: 3
 proxmox_lan_watchdog_bounce_enabled: yes
 proxmox_lan_watchdog_bounce_attempts: 2
 proxmox_lan_watchdog_bounce_settle: 15
-# At least this many peers must report a healthy LAN before draining. Zero peers
+# At least this many peers must report a healthy LAN before bouncing or draining. Zero peers
 # healthy means the LAN itself is down, and draining onto an equally blind node
 # helps nobody.
 proxmox_lan_watchdog_min_healthy_peers: 1

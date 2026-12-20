@@ -20,7 +20,8 @@ node, escalating cheapest-first:
   1. probe   several LAN targets, not just the gateway, so a gateway reboot
              cannot trip anything
   2. bounce  ip link down/up on the LAN NIC: local, seconds, and what actually
-             cleared the 2026-07-31 e1000e TX hang
+             cleared the 2026-07-31 e1000e TX hang. Skipped while the node has
+             quorum and no peer has a healthy LAN, since the fault isn't here
   3. drain   ha-manager node-maintenance, live-migrating HA resources off over
              the fabric — gated on peers reporting a healthy LAN, so a
              switch-wide failure drains nobody
@@ -377,11 +378,13 @@ def healthy_peers(docs=None):
     drain: zero healthy peers means the fault looks LAN-wide, and draining
     onto an equally dark node helps nobody."""
     docs = docs if docs is not None else read_peer_docs()[0]
+    members = cluster_nodes()
     now = int(time.time())
     return sum(
         1
         for name, doc in docs.items()
         if name != NODE
+        and members.get(name)
         and doc.get("lan") == "healthy"
         and now - doc.get("ts", 0) <= PEER_FRESH_SECONDS
     )
@@ -846,6 +849,14 @@ def main():
 
         phase = state["phase"]
 
+        lan_wide = False
+        if phase == DEGRADED and not healthy:
+            docs, _ = read_peer_docs()
+            peers = healthy_peers(docs)
+            # With quorum and no healthy peer the LAN is down for everyone, and
+            # a bounce cannot fix that.
+            lan_wide = quorate and bool(cluster_nodes()) and peers < DRAIN_MIN_HEALTHY_PEERS
+
         if phase == HEALTHY and healthy:
             bounces = 0
 
@@ -855,6 +866,7 @@ def main():
                 "LAN down: %d consecutive failed probes of %s" % (fails, ",".join(PROBE_TARGETS)),
             )
             state["phase"] = DEGRADED
+            last_nag = now  # a switch reboot ends before the first reminder
             save_state(state)
             pending_event = ("lan_down", {"fails": fails, "targets": PROBE_TARGETS})
 
@@ -864,6 +876,23 @@ def main():
             save_state(state)
             pending_event = ("recovered", {"bounces": bounces})
             bounces = 0
+
+        # The count starts again on every probe while the whole LAN is down,
+        # so the bounces wait for a full run of failures after a peer's LAN is
+        # back: switch ports often come up seconds apart.
+        elif phase == DEGRADED and lan_wide:
+            fails = 0
+            if now - last_nag >= NAG_SECONDS:
+                log(
+                    "warning",
+                    "not bouncing or draining: no peer reports a healthy LAN. "
+                    "Looks LAN-wide rather than local to %s." % NODE,
+                )
+                pending_event = (
+                    "refused_lan_wide",
+                    {"healthy_peers": peers, "needed": DRAIN_MIN_HEALTHY_PEERS},
+                )
+                last_nag = now
 
         # Still down. Re-confirm across the full threshold between escalations
         # so a bounce is followed by a real measurement, not an instant retry.
@@ -876,8 +905,6 @@ def main():
                 fails = 0
                 continue
 
-            docs, _ = read_peer_docs()
-            peers = healthy_peers(docs)
             trips = recent_trips(state)
             nagging = now - last_nag >= NAG_SECONDS
 
