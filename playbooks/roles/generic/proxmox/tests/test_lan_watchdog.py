@@ -216,6 +216,17 @@ h.run(600)
 results.append(check("4c bounces once the peers are back", h.acts(), ["bounce"]))
 results.append(check("4c ends healthy", h.phase(), "healthy"))
 
+# 4c2. Switch ports come up seconds apart: this NIC returning 5-10 s after
+#      the peers' is still not bounced, wherever the probes fall.
+late = []
+for back in range(200, 230, 5):
+    for lag in (5, 10):
+        h = Harness(link_script=[(0, False), (back + lag, True)])
+        h.mod.healthy_peers = lambda docs=None, h=h, back=back: int(h.clock.t >= 1_000_000 + back)
+        h.run(600)
+        late += [(back, lag)] if h.acts() else []
+results.append(check("4c2 a NIC back seconds after its peers is not bounced", late, []))
+
 # 4d. Cut off from the peers too: their documents prove nothing, so it still bounces.
 h = Harness(link_script=[(0, False)], peers=0)
 h.mod.publish = lambda state, healthy, event=None: False
