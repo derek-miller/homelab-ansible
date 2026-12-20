@@ -48,6 +48,8 @@ spec:
     strategy:
       name: RetryOnFailure
   values:
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: "true"
     k8up:
       timezone: UTC
       skipSnapshotSync: true
