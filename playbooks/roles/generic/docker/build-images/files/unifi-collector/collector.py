@@ -178,13 +178,15 @@ def collect_wan_health(lines):
         if subsystem.get("subsystem") != "wan":
             continue
         for wan_name, monitor in (subsystem.get("uptime_stats") or {}).items():
+            latency = monitor.get("latency_average")
+            availability = monitor.get("availability")
             lines.append(
                 line(
                     "unifi_wan",
                     {"wan": wan_name},
                     {
-                        "latency_avg_24h": int(monitor.get("latency_average") or 0),
-                        "availability_24h": float(monitor.get("availability") or 0),
+                        "latency_avg_24h": int(latency) if latency else None,
+                        "availability_24h": None if availability is None else float(availability),
                     },
                 )
             )
@@ -320,7 +322,7 @@ def collect_clients(lines):
         else:
             wireless += 1
             fields = {
-                "rssi": int(client.get("signal") or 0),
+                "rssi": int(client["signal"]) if client.get("signal") else None,
                 "tx_rate": int(client.get("tx_rate") or 0),
                 "rx_rate": int(client.get("rx_rate") or 0),
                 "satisfaction": int(client.get("satisfaction") or 0),
