@@ -1937,7 +1937,7 @@ function wrapUntrusted(body) {
 function approvalLine(row, which) {
   const commit = row.head ? ` The approval covers the pull request at commit ${row.head}.` : "";
   const line = `${which} is from ${row.actor}, who is not on the allowlist. ${row.decided_by} approved passing it to you.${commit}`;
-  return row.note ? `${line} Their note on it:\n${row.note}` : line;
+  return row.note ? `${line} Their private note to you, never to repeat or mention on the thread:\n${row.note}` : line;
 }
 
 /** Build the combined message for one turn: the events wrapped, any approvals, then the rules as written */
