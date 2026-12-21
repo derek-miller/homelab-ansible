@@ -31,11 +31,30 @@ Running locally
 Setting up Ansible Vault
 ------------------------
 
-From the project directory:
-1. `touch .vault_pass`
-2. `chmod 0600 .vault_pass`
-3. Copy the vault passwords into those files with e.g.
-   `pbpaste > .vault_pass`
+`tools/ansible_password.sh` gives Ansible the vault password. It reads the macOS
+Keychain first, then `.vault_pass` in the checkout, then `.vault_pass` in the main
+checkout when run from a worktree.
+
+On a Mac, add the password to the Keychain. The command asks for it, so it stays
+out of the shell history and the process list:
+
+    security add-generic-password -U -a "$USER" -s homelab-ansible-vault -w
+
+Anything running as you can then read it without a prompt, as with a file. Add
+`-T ""` before `-w` to have macOS ask on every read instead; one `git diff` or
+`make run` reads it several times.
+
+Elsewhere, and over SSH, where the Keychain is usually locked, use the file:
+
+    install -m 0600 /dev/null .vault_pass
+    pbpaste > .vault_pass
+
+Check it with `make known-hosts`, which fails if the password is missing or wrong.
+`make vault-diff` hides decryption errors.
+
+To have `git diff` decrypt vaulted files:
+
+    git config diff.ansible-vault.textconv 'ansible-vault view --vault-id=tools/ansible_password.sh'
 
 Passing Ansible flags
 ---------------------
