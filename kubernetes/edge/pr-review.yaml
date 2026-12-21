@@ -49,6 +49,7 @@ data:
     const IDLE_MS = 30 * 60 * 1000;
     const CONTEXT = 3;
     const MAX_EDIT_DISTANCE = 1000;
+    const LONG_LINE = 120;
 
     const utf8 = new TextEncoder();
 
@@ -333,6 +334,43 @@ data:
       return out;
     }
 
+    // Splits a line after each \n escape in it.
+    function pieces(text) {
+      return text.split(/(?<=(?<!\\)(?:\\\\)*\\n)(?=.)/);
+    }
+
+    // Text stored as one long line with \n escapes, like a query in a dashboard's JSON, is compared and shown as the lines
+    // it stands for. Whether a piece starts a real line is part of the comparison, or trading an escape for a real
+    // line break would show as no change.
+    function unfold(rows) {
+      const folded = row => row.text.length > LONG_LINE && pieces(row.text).length > 1;
+      const split = list => list.flatMap(row => pieces(row.text).map((text, i) => ({ ...row, text, more: i > 0 })));
+      const keys = list => list.map(row => `${row.more ? '+' : ' '}${row.text}`);
+      const skipped = n => ({ kind: 'hunk', text: `⋯ ${n} unchanged line${n === 1 ? '' : 's'}` });
+      return blocks(rows).flatMap(blk => {
+        if (blk.kind === 'ctx' && folded(blk)) return [split([blk])[0], skipped(pieces(blk.text).length - 1)];
+        if (blk.kind !== 'change') return [blk];
+        if (![...blk.dels, ...blk.adds].some(folded)) return [...blk.dels, ...blk.adds];
+        const a = split(blk.dels), b = split(blk.adds);
+        const ops = diff(keys(a), keys(b));
+        const near = new Set(hunks(ops).flat());
+        const out = [];
+        let far = 0;
+        for (const op of ops) {
+          const [t, i, j] = op;
+          if (!near.has(op) && a[i].more) {
+            far++;
+            continue;
+          }
+          if (far) out.push(skipped(far));
+          far = 0;
+          out.push(t === '-' ? a[i] : t === '+' ? b[j] : { ...a[i], kind: 'ctx', b: b[j].b });
+        }
+        if (far) out.push(skipped(far));
+        return out;
+      });
+    }
+
     // Which removed line sits beside which added one. Blocks of equal size pair in order; otherwise each removed
     // line takes the most similar added line after the last one taken, if they share enough words.
     function pairUp(dels, adds) {
@@ -525,7 +563,7 @@ data:
     if (typeof module !== 'undefined') {
       module.exports = {
         parseVault, openWith, openVault, expandInline, reveal, diff, hunks, hideKeys, vaultLooking, plaintextHead,
-        opsToRows, patchToRows, blocks, pairUp, wordDiff, syntaxFor, highlight, mergeSpans,
+        opsToRows, patchToRows, blocks, pieces, unfold, pairUp, wordDiff, syntaxFor, highlight, mergeSpans,
       };
     }
 
@@ -603,17 +641,17 @@ data:
         return { repo: m[1] || DEFAULT_REPO, number: Number(m[2]) };
       }
 
-      function codeCell(kind, text, segs, syntax) {
-        const td = el('td', `code ${kind}`);
-        for (const p of mergeSpans(highlight(syntax, text), segs)) {
+      function codeCell(kind, row, segs, syntax) {
+        const td = el('td', `code ${kind}${row.more ? ' more' : ''}`);
+        for (const p of mergeSpans(highlight(row.more ? 'plain' : syntax, row.text), segs)) {
           const cls = [p.cls && `t-${p.cls}`, p.changed && 'hl'].filter(Boolean).join(' ');
           td.append(cls ? el('span', cls, p.text) : document.createTextNode(p.text));
         }
         return td;
       }
 
-      function numCell(kind, n) {
-        return el('td', `num ${kind}`, n == null ? '' : String(n));
+      function numCell(kind, row, side) {
+        return el('td', `num ${kind}`, row && !row.more ? String(row[side]) : '');
       }
 
       function renderTable(rows, syntax = 'plain') {
@@ -633,18 +671,18 @@ data:
             td.colSpan = 4;
             tr(td);
           } else if (blk.kind === 'ctx') {
-            if (split) tr(numCell('ctx', blk.a), codeCell('ctx', blk.text, null, syntax), numCell('ctx', blk.b), codeCell('ctx', blk.text, null, syntax));
-            else tr(numCell('ctx', blk.a), numCell('ctx', blk.b), el('td', 'sign ctx'), codeCell('ctx', blk.text, null, syntax));
+            if (split) tr(numCell('ctx', blk, 'a'), codeCell('ctx', blk, null, syntax), numCell('ctx', blk, 'b'), codeCell('ctx', blk, null, syntax));
+            else tr(numCell('ctx', blk, 'a'), numCell('ctx', blk, 'b'), el('td', 'sign ctx'), codeCell('ctx', blk, null, syntax));
           } else {
             const pairs = pairUp(blk.dels, blk.adds).map(([d, a]) => [d, a, d && a ? wordDiff(d.text, a.text) : null]);
             if (split) {
               for (const [d, a, w] of pairs) {
-                tr(numCell(d ? 'del' : 'empty', d && d.a), d ? codeCell('del', d.text, w && w[0], syntax) : el('td', 'code empty'),
-                  numCell(a ? 'add' : 'empty', a && a.b), a ? codeCell('add', a.text, w && w[1], syntax) : el('td', 'code empty'));
+                tr(numCell(d ? 'del' : 'empty', d, 'a'), d ? codeCell('del', d, w && w[0], syntax) : el('td', 'code empty'),
+                  numCell(a ? 'add' : 'empty', a, 'b'), a ? codeCell('add', a, w && w[1], syntax) : el('td', 'code empty'));
               }
             } else {
-              for (const [d, , w] of pairs) if (d) tr(numCell('del', d.a), numCell('del'), el('td', 'sign del', '-'), codeCell('del', d.text, w && w[0], syntax));
-              for (const [, a, w] of pairs) if (a) tr(numCell('add'), numCell('add', a.b), el('td', 'sign add', '+'), codeCell('add', a.text, w && w[1], syntax));
+              for (const [d, , w] of pairs) if (d) tr(numCell('del', d, 'a'), numCell('del'), el('td', 'sign del', '-'), codeCell('del', d, w && w[0], syntax));
+              for (const [, a, w] of pairs) if (a) tr(numCell('add'), numCell('add', a, 'b'), el('td', 'sign add', '+'), codeCell('add', a, w && w[1], syntax));
             }
           }
         }
@@ -678,7 +716,7 @@ data:
         section.append(summary);
         const entry = { section, file, vault: vaultLooking(file), same: false, tag: '', rows: [], syntax: syntaxFor(file.filename) };
         if (!entry.vault && file.patch) {
-          entry.rows = patchToRows(file.patch);
+          entry.rows = unfold(patchToRows(file.patch));
         } else if (!entry.vault) {
           entry.rows = [{ kind: 'note', text: 'GitHub shows no text diff for this file (binary, or too large).' }];
         } else {
@@ -699,7 +737,7 @@ data:
             entry.tag = 'NOT encrypted';
             summary.append(el('span', 'note warn', 'head is NOT encrypted'));
           }
-          entry.rows = opsToRows(diff(a.lines, b.lines), a.lines, b.lines);
+          entry.rows = unfold(opsToRows(diff(a.lines, b.lines), a.lines, b.lines));
           if (!entry.rows.length) {
             entry.same = true;
             entry.rows = [{ kind: 'note', text: 'No change after decryption.' }];
@@ -916,6 +954,7 @@ data:
     .num { color: var(--muted); text-align: right; user-select: none; }
     .sign { color: var(--muted); user-select: none; }
     .code { white-space: pre-wrap; word-break: break-all; }
+    .diff .more { padding-left: 28px; }
     .add { background: var(--add); }
     .del { background: var(--del); }
     .sign.add, .num.add { color: var(--add-sign); }
