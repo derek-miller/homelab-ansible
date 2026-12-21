@@ -10,6 +10,7 @@ _k3s_config: >-
       'data-dir': k3s_data_dir,
       'token': k3s_token,
       'kube-proxy-arg': k3s_kube_proxy_args,
+      'kubelet-arg': k3s_kubelet_args,
     }
     | combine(
         {

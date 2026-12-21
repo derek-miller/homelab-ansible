@@ -80,6 +80,8 @@ The server goes first, then the agents one at a time, and each waits for its nod
 
 **Upgrading.** `k3s_version` in `generic/k3s/defaults/main.yml` names a k3s release channel, `stable` by default, and each deploy moves the server to that channel's release, at most one minor at a time since Kubernetes can't skip one. Agents install whatever the server runs. The binary is checked against the release's `sha256sum-amd64.txt`, then k3s restarts, the server before the agents; pods keep running through a k3s restart. To hold back, set `k3s_version` to a minor channel such as `v1.36` or an exact release such as `v1.36.5+k3s1`. The deploy refuses any release that would go back a minor or skip one, exact or not.
 
+**Seccomp.** Every kubelet runs with `seccomp-default`, so a container that names no seccomp profile gets containerd's default one, which refuses system calls such as `unshare`, `keyctl`, `bpf` and io_uring's. It applies when a container is created, so one that was already running keeps what it had until its pod is replaced, and privileged containers are never filtered. The kernel logs nothing for a refused call: the app sees `Operation not permitted`. A namespace at the `baseline` Pod Security level refuses `Unconfined`, so if an app needs a refused call, set `k3s_kubelet_args: []` in its node's `host_vars`, run `make run hosts=<node> tags=k3s` and delete the app's pod.
+
 **Removing it from a node.** Remove agents before the server, since removing the server deletes the cluster's datastore. To remove the whole cluster, remove Flux first, as in [Apps on k3s](#apps-on-k3s), then the agents, then the server.
 
 ```bash

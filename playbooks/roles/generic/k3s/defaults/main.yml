@@ -36,6 +36,11 @@ k3s_kube_proxy_args:
   - conntrack-max-per-core=0
   - iptables-localhost-nodeports=false
 
+# A container that names no seccomp profile gets containerd's default one
+# instead of none.
+k3s_kubelet_args:
+  - seccomp-default=true
+
 # Written to /etc/rancher/k3s/registries.yaml when set: registry mirrors and
 # their credentials, in k3s's own format. k3s reads it only when it starts.
 k3s_registries: {}
