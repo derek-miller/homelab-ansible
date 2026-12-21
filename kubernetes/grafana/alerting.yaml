@@ -2589,7 +2589,7 @@ data:
   templates.yaml: |
     apiVersion: 1
     templates:
-        # A rule's page annotation replaces Grafana's own dashboard link, which always opens on the hour before the alert.
+        # The links use a rule's page annotation, not Grafana's own DashboardURL, which always opens on the hour before the alert.
         - orgId: 1
           name: discord_pretty
           template: |-
@@ -2605,4 +2605,4 @@ data:
               **Summary:** {{ $a.Annotations.summary }}{{ end }}{{ if $a.Annotations.description }}
               **Details:** {{ $a.Annotations.description }}{{ end }}
 
-              [View alert]({{ .ExternalURL }}alerting/list){{ if $a.SilenceURL }} • [Silence]({{ $a.SilenceURL }}){{ end }}{{ if $a.Annotations.page }} • [Dashboard]({{ .ExternalURL }}{{ $a.Annotations.page }}){{ if $a.Annotations.page_panel }} • [Panel]({{ .ExternalURL }}{{ $a.Annotations.page }}&viewPanel={{ $a.Annotations.page_panel }}){{ end }}{{ else }}{{ if $a.DashboardURL }} • [Dashboard]({{ $a.DashboardURL }}){{ end }}{{ if $a.PanelURL }} • [Panel]({{ $a.PanelURL }}){{ end }}{{ end }}{{ end }}
+              [View alert]({{ .ExternalURL }}alerting/list){{ if $a.SilenceURL }} • [Silence]({{ $a.SilenceURL }}){{ end }}{{ if $a.Annotations.page }} • [Dashboard]({{ .ExternalURL }}{{ $a.Annotations.page }}){{ if $a.Annotations.page_panel }} • [Panel]({{ .ExternalURL }}{{ $a.Annotations.page }}&viewPanel={{ $a.Annotations.page_panel }}){{ end }}{{ end }}{{ end }}
