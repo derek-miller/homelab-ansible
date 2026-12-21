@@ -303,7 +303,9 @@ data:
           a = Number(h[1]);
           b = Number(h[2]);
           rows.push({ kind: 'hunk', text: line });
-        } else if (line && !line.startsWith('\\')) {
+        } else if (line.startsWith('\\')) {
+          rows[rows.length - 1].unended = true;
+        } else if (line) {
           const text = line.slice(1);
           if (line[0] === '+') rows.push({ kind: 'add', b: b++, text });
           else if (line[0] === '-') rows.push({ kind: 'del', a: a++, text });
@@ -340,12 +342,13 @@ data:
     }
 
     // Text stored as one long line with \n escapes, like a query in a dashboard's JSON, is compared and shown as the lines
-    // it stands for. Whether a piece starts a real line is part of the comparison, or trading an escape for a real
-    // line break would show as no change.
+    // it stands for. Whether a piece starts a real line, or ends a file without a line break, is part of the
+    // comparison, or a change to only that would show as no change.
     function unfold(rows) {
       const folded = row => row.text.length > LONG_LINE && pieces(row.text).length > 1;
-      const split = list => list.flatMap(row => pieces(row.text).map((text, i) => ({ ...row, text, more: i > 0 })));
-      const keys = list => list.map(row => `${row.more ? '+' : ' '}${row.text}`);
+      const split = list => list.flatMap(row => pieces(row.text).map((text, i, all) => (
+        { ...row, text, more: i > 0, unended: row.unended && i === all.length - 1 })));
+      const keys = list => list.map(row => `${row.more ? '+' : ' '}${row.unended ? '\\' : ' '}${row.text}`);
       const skipped = n => ({ kind: 'hunk', text: `⋯ ${n} unchanged line${n === 1 ? '' : 's'}` });
       return blocks(rows).flatMap(blk => {
         if (blk.kind === 'ctx' && folded(blk)) return [split([blk])[0], skipped(pieces(blk.text).length - 1)];
