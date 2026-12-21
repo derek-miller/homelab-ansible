@@ -178,7 +178,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "Current Relay State",
+          "title": "Relay State",
           "type": "stat"
         },
         {
@@ -2859,7 +2859,7 @@ data:
                   }
                 ]
               },
-              "unit": "s"
+              "unit": "m"
             },
             "overrides": [
               {
@@ -2935,9 +2935,9 @@ data:
                 "type": "influxdb",
                 "uid": "efdqk4ygmww00d"
               },
-              "query": "SELECT $__dateBin(time) AS time, avg(battery_runtime) AS remaining\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
+              "query": "SELECT $__dateBin(time) AS time, avg(battery_runtime) / 60 AS remaining\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, avg(battery_runtime) AS remaining\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, avg(battery_runtime) / 60 AS remaining\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
               "refId": "A",
               "resultFormat": "time_series"
             },
@@ -2946,9 +2946,9 @@ data:
                 "type": "influxdb",
                 "uid": "efdqk4ygmww00d"
               },
-              "query": "SELECT $__dateBin(time) AS time, avg(battery_runtime_low) AS low\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
+              "query": "SELECT $__dateBin(time) AS time, avg(battery_runtime_low) / 60 AS low\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\n  AND battery_runtime_low IS NOT NULL\nGROUP BY 1 ORDER BY 1",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, avg(battery_runtime_low) AS low\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\nGROUP BY 1 ORDER BY 1",
+              "rawSql": "SELECT $__dateBin(time) AS time, avg(battery_runtime_low) / 60 AS low\nFROM ups WHERE $__timeFilter(time) AND ups IN (${ups:singlequote})\n  AND battery_runtime_low IS NOT NULL\nGROUP BY 1 ORDER BY 1",
               "refId": "B",
               "resultFormat": "time_series"
             }
@@ -3168,7 +3168,7 @@ data:
             }
           ],
           "timeFrom": "5m",
-          "title": "CPU Usage",
+          "title": "CPU",
           "type": "gauge"
         },
         {
@@ -3267,7 +3267,7 @@ data:
             }
           ],
           "timeFrom": "5m",
-          "title": "CPU Temp",
+          "title": "Temp",
           "type": "gauge"
         },
         {
@@ -3365,7 +3365,7 @@ data:
             }
           ],
           "timeFrom": "5m",
-          "title": "RAM Usage",
+          "title": "RAM",
           "type": "gauge"
         },
         {
@@ -3464,7 +3464,7 @@ data:
             }
           ],
           "timeFrom": "5m",
-          "title": "Swap Usage",
+          "title": "Swap",
           "type": "gauge"
         },
         {
@@ -3563,7 +3563,7 @@ data:
             }
           ],
           "timeFrom": "5m",
-          "title": "RootFS Usage",
+          "title": "Root",
           "type": "gauge"
         },
         {
@@ -3603,7 +3603,7 @@ data:
           },
           "gridPos": {
             "h": 4,
-            "w": 2,
+            "w": 3,
             "x": 10,
             "y": 1
           },
@@ -3688,7 +3688,7 @@ data:
           "gridPos": {
             "h": 4,
             "w": 3,
-            "x": 12,
+            "x": 13,
             "y": 1
           },
           "id": 61859,
@@ -3765,7 +3765,7 @@ data:
           "gridPos": {
             "h": 4,
             "w": 3,
-            "x": 15,
+            "x": 16,
             "y": 1
           },
           "id": 61864,
@@ -3849,7 +3849,7 @@ data:
           "gridPos": {
             "h": 4,
             "w": 3,
-            "x": 18,
+            "x": 19,
             "y": 1
           },
           "id": 61867,
@@ -3932,8 +3932,8 @@ data:
           },
           "gridPos": {
             "h": 4,
-            "w": 3,
-            "x": 21,
+            "w": 2,
+            "x": 22,
             "y": 1
           },
           "id": 61858,
@@ -3969,7 +3969,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "Uptime",
+          "title": "Up",
           "type": "stat"
         },
         {
@@ -8135,7 +8135,7 @@ data:
             "options": [],
             "query": "SELECT DISTINCT name, now() AS time FROM diskio WHERE $__timeFilter(time) AND host IN (${host:singlequote}) ORDER BY 1",
             "refresh": 2,
-            "regex": "/^(?!loop\\d+|sd[a-z]+\\d+|nvme\\d+n\\d+.+|dm-\\d+|md\\d+|mmcblk\\d+.+|zd\\d+)/",
+            "regex": "/^(?!loop\\d+|sr\\d+|sd[a-z]+\\d+|nvme\\d+n\\d+.+|dm-\\d+|md\\d+|mmcblk\\d+.+|zd\\d+)/",
             "regexApplyTo": "value",
             "skipUrlSync": false,
             "sort": 0,
@@ -12053,7 +12053,7 @@ data:
           },
           "gridPos": {
             "h": 5,
-            "w": 4,
+            "w": 3,
             "x": 0,
             "y": 1
           },
@@ -12134,8 +12134,8 @@ data:
           },
           "gridPos": {
             "h": 5,
-            "w": 4,
-            "x": 4,
+            "w": 3,
+            "x": 3,
             "y": 1
           },
           "id": 3,
@@ -12206,7 +12206,7 @@ data:
           "gridPos": {
             "h": 5,
             "w": 4,
-            "x": 8,
+            "x": 6,
             "y": 1
           },
           "id": 4,
@@ -12273,8 +12273,8 @@ data:
           },
           "gridPos": {
             "h": 5,
-            "w": 3,
-            "x": 12,
+            "w": 4,
+            "x": 10,
             "y": 1
           },
           "id": 5,
@@ -12309,7 +12309,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "WAN1 Latency (24 h avg)",
+          "title": "WAN1 Latency (24 h)",
           "type": "stat"
         },
         {
@@ -12341,8 +12341,8 @@ data:
           },
           "gridPos": {
             "h": 5,
-            "w": 3,
-            "x": 15,
+            "w": 4,
+            "x": 14,
             "y": 1
           },
           "id": 6,
@@ -12377,7 +12377,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "WAN2 Latency (24 h avg)",
+          "title": "WAN2 Latency (24 h)",
           "type": "stat"
         },
         {
@@ -12409,7 +12409,7 @@ data:
           "id": 7,
           "options": {
             "colorMode": "value",
-            "graphMode": "area",
+            "graphMode": "none",
             "justifyMode": "auto",
             "orientation": "auto",
             "percentChangeColorMode": "standard",
@@ -12438,7 +12438,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "Total PoE Draw",
+          "title": "PoE Draw",
           "type": "stat"
         },
         {
@@ -12508,7 +12508,7 @@ data:
               "resultFormat": "time_series"
             }
           ],
-          "title": "2.4 GHz Peak Util",
+          "title": "2.4 GHz Peak",
           "type": "stat"
         },
         {
@@ -13147,6 +13147,34 @@ data:
                     "value": {
                       "type": "color-text"
                     }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "cpu"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 65
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "mem"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 65
                   }
                 ]
               }
@@ -13908,6 +13936,26 @@ data:
                     "value": {
                       "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  },
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "speed"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
                   }
                 ]
               }
@@ -13996,6 +14044,26 @@ data:
                     "value": {
                       "type": "color-background"
                     }
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 130
+                  },
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "speed"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
                   }
                 ]
               }
@@ -14833,6 +14901,34 @@ data:
                         }
                       }
                     ]
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "satisfaction"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 110
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "tx_mbps"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 90
                   }
                 ]
               }
@@ -14945,15 +15041,16 @@ data:
                 "type": "influxdb",
                 "uid": "cftwyt4v96tj4b"
               },
-              "query": "SELECT $__dateBin(time) AS time, client, avg(rssi) AS rssi FROM unifi_client WHERE $__timeFilter(time) AND type = 'wireless' AND rssi < 0 GROUP BY 1, 2 ORDER BY 1",
+              "query": "SELECT time, rssi FROM (SELECT $__dateBin(time) AS time, client, avg(rssi) AS rssi FROM unifi_client WHERE $__timeFilter(time) AND type = 'wireless' AND rssi < 0 GROUP BY 1, 2) ORDER BY 1",
               "rawQuery": true,
-              "rawSql": "SELECT $__dateBin(time) AS time, client, avg(rssi) AS rssi FROM unifi_client WHERE $__timeFilter(time) AND type = 'wireless' AND rssi < 0 GROUP BY 1, 2 ORDER BY 1",
+              "rawSql": "SELECT time, rssi FROM (SELECT $__dateBin(time) AS time, client, avg(rssi) AS rssi FROM unifi_client WHERE $__timeFilter(time) AND type = 'wireless' AND rssi < 0 GROUP BY 1, 2) ORDER BY 1",
               "refId": "A",
               "resultFormat": "time_series"
             }
           ],
           "title": "RSSI Distribution (all wireless clients)",
-          "type": "heatmap"
+          "type": "heatmap",
+          "description": "Readings in each signal band. All clients share one series, because Grafana counts a missing client as 0 dBm."
         },
         {
           "datasource": {
