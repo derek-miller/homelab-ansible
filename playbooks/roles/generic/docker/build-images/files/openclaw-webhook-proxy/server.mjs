@@ -128,7 +128,7 @@ const RETENTION_MS = 30 * 24 * 60 * 60_000;
 const HOLD_MS = 7 * 24 * 60 * 60_000;
 const NOTICE_TEXT_CHARS = 1500;
 const MAX_NOTE_CHARS = 4000;
-const CAPACITY_ERROR = "Too many Claude CLI live sessions";
+const CAPACITY_ERRORS = ["Too many CLI live sessions are active.", "Host memory is too low for another CLI live session."];
 const PROBE_FIRST_MS = 5 * 60_000;
 const PROBE_MAX_MS = 60 * 60_000;
 const PROBE_QUIET_MS = 2 * 60_000;
@@ -1098,9 +1098,6 @@ const sentByRun = db.prepare(`SELECT id, sent_at, refused_at FROM events WHERE s
 const sentRunIdByPrefix = db.prepare(`
   SELECT run_id FROM events
   WHERE status = 'sent' AND substr(run_id, 1, length(?)) = ? AND lower(session_key) = ? LIMIT 1`);
-const sentByKey = db.prepare(`
-  SELECT id FROM events
-  WHERE status = 'sent' AND lower(session_key) = ? AND sent_at BETWEEN ? AND ?`);
 const overdueRows = db.prepare(`
   SELECT id, session_key FROM events WHERE status = 'sent' AND sent_at < ?`);
 const requeueRows = db.prepare(`
@@ -1853,12 +1850,13 @@ async function forwardToOpenClaw(message, sourceName, sessionKey) {
       Authorization: `Bearer ${OPENCLAW_HOOKS_TOKEN}`,
     },
     body: hookPayload,
-    signal: AbortSignal.timeout(10_000),
+    // The gateway holds its reply for up to 15 s while it admits the run.
+    signal: AbortSignal.timeout(30_000),
   });
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`OpenClaw hooks returned ${response.status}: ${text}`);
+    throw Object.assign(new Error(`OpenClaw hooks returned ${response.status}: ${text}`), { status: response.status });
   }
   return JSON.parse(text).runId;
 }
@@ -2254,8 +2252,14 @@ async function dispatch() {
       logInfo(`Sent ${rows.length} ${source.name} event(s) to ${sessionKey} (run ${runId})${testing ? " to test the account" : ""}`);
       if (testing) setBreaker({ probe_run_id: runId });
     } catch (err) {
-      if (claimed()) retestLater(`could not be sent: ${err.message}`);
-      fail(rows, err.message);
+      // 409: the session changed under the run; 503: the run was not admitted in time.
+      if (err.status === 409 || err.status === 503) {
+        if (claimed()) clearProbe();
+        requeueBusy(rows, err.message);
+      } else {
+        if (claimed()) retestLater(`could not be sent: ${err.message}`);
+        fail(rows, err.message);
+      }
     }
     if (probe) return;
   }
@@ -2327,46 +2331,34 @@ function handleLogLine(line) {
   setLogStream("up");
   if (record.type !== "log" || record.subsystem !== "gateway/hooks") return;
 
-  // The message joins all of the call's arguments, so it carries their fields too.
-  const text = record.message;
+  // Every hook run ends with exactly one of these, whatever its outcome.
+  if (!record.message.startsWith("hook agent run completed ")) return;
   const fields = JSON.parse(record.raw)["1"];
   // The gateway's log redaction sometimes cuts a run id short and ends it with "***".
   const prefix = fields.runId?.endsWith("***") ? fields.runId.slice(0, -3) : null;
-  const sessionKey = fields.sessionKey?.toLowerCase() ?? null;
+  const sessionKey = fields.logicalSessionKey?.toLowerCase() ?? null;
   const runId = (prefix ? sentRunIdByPrefix.get(prefix, prefix, sessionKey)?.run_id : fields.runId) ?? null;
   const probe = runId != null && breaker.state === "half_open" && runId === breaker.probe_run_id;
-  if (text.includes("hook agent run completed without announcement")) {
+  if (fields.status === "ok") {
     const done = markDone.all(runId);
     if (done.length > 0) {
       lastCompletedSentAt = Math.max(lastCompletedSentAt, ...done.map((row) => row.sent_at ?? 0));
       logInfo(`Turn for ${done[0].session_key} done (run ${runId})`);
     }
     if (probe) closeBreaker("a test turn completed");
-  } else if (text.includes("hook agent run returned non-ok status")) {
-    const rows = sentByRun.all(runId);
-    const kind = text.includes(CAPACITY_ERROR) ? null : accountFailure(fields.summary);
-    if (text.includes(CAPACITY_ERROR)) {
-      requeueBusy(rows, "gateway at capacity");
-      if (probe) clearProbe();
-    } else if (kind) {
-      refused(rows, kind, fields.summary, runId);
-    } else {
-      if (probe) closeBreaker("a test turn got through and failed on its own");
-      fail(rows, fields.summary ?? fields.status);
-    }
-  } else if (text.includes("hook agent failed: ")) {
-    // Names the session but not the run, so only our sends just before it can be the one refused.
-    const key = text.match(/Session "agent:[^:"]+:([^"]+)"/)?.[1];
-    if (!key) return;
-    const at = Date.parse(record.time);
-    const rows = sentByKey.all(key.toLowerCase(), at - 65_000, at + 5_000);
-    const busy = text.includes("while starting work. Retry.");
-    if (rows.length > 0 && breaker.state === "half_open" && key.toLowerCase() === breaker.probe_session) {
-      if (busy) clearProbe();
-      else retestLater("never started");
-    }
-    if (busy) requeueBusy(rows, "session claimed");
-    else fail(rows, text.slice(text.indexOf("hook agent failed: ")));
+    return;
+  }
+  const rows = sentByRun.all(runId);
+  const summary = fields.summary ?? fields.status;
+  const kind = accountFailure(fields.summary);
+  if (CAPACITY_ERRORS.some((error) => summary.includes(error))) {
+    requeueBusy(rows, "gateway at capacity");
+    if (probe) clearProbe();
+  } else if (kind) {
+    refused(rows, kind, fields.summary, runId);
+  } else {
+    if (probe) closeBreaker("a test turn got through and failed on its own");
+    fail(rows, summary);
   }
 }
 
