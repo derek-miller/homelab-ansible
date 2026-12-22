@@ -27,7 +27,7 @@
  * Optional (with defaults):
  *   PORT                     — listen port (default: 3000)
  *   LOG_LEVEL                — logging level: "info" (default) or "debug"
- *   OPENCLAW_MAX_IN_FLIGHT   — sessions with a turn in flight at once (default: 12)
+ *   OPENCLAW_MAX_IN_FLIGHT   — sessions with a turn in flight at once (default: 8, the most hook turns the gateway runs)
  *   OPENCLAW_TIMEOUT_SECONDS — the hook mapping's timeoutSeconds; a turn still open 5 minutes
  *                              past it is given up on (default: 3600)
  *   BATCH_WINDOW_MS          — how long an event waits for related events (default: 10000)
@@ -103,7 +103,7 @@ if (missing.length > 0) {
 const OPENCLAW_HOOKS_TOKEN = process.env.OPENCLAW_HOOKS_TOKEN;
 const OPENCLAW_HOOKS_URL = process.env.OPENCLAW_HOOKS_URL;
 const OPENCLAW_LOG_SSH = process.env.OPENCLAW_LOG_SSH;
-const OPENCLAW_MAX_IN_FLIGHT = parseInt(process.env.OPENCLAW_MAX_IN_FLIGHT || "12", 10);
+const OPENCLAW_MAX_IN_FLIGHT = parseInt(process.env.OPENCLAW_MAX_IN_FLIGHT || "8", 10);
 const OPENCLAW_TIMEOUT_SECONDS = parseInt(process.env.OPENCLAW_TIMEOUT_SECONDS || "3600", 10);
 const BATCH_WINDOW_MS = parseInt(process.env.BATCH_WINDOW_MS || "10000", 10);
 const INBOX_PATH = process.env.INBOX_PATH || "/data/inbox.db";
@@ -128,7 +128,14 @@ const RETENTION_MS = 30 * 24 * 60 * 60_000;
 const HOLD_MS = 7 * 24 * 60 * 60_000;
 const NOTICE_TEXT_CHARS = 1500;
 const MAX_NOTE_CHARS = 4000;
-const CAPACITY_ERROR = "Too many Claude CLI live sessions";
+// Failures of the gateway's own that end a turn before it does any work.
+const BUSY_ERRORS = [
+  ["gateway at capacity", /Too many CLI live sessions|Host memory is too low for another CLI live session/],
+  ["gateway starting", /has not completed startup inspection/],
+  ["session changed", /changed while starting work\. Retry\./],
+];
+// The gateway cuts a summary off here.
+const SUMMARY_MAX_CHARS = 500;
 const PROBE_FIRST_MS = 5 * 60_000;
 const PROBE_MAX_MS = 60 * 60_000;
 const PROBE_QUIET_MS = 2 * 60_000;
@@ -1098,15 +1105,14 @@ const sentByRun = db.prepare(`SELECT id, sent_at, refused_at FROM events WHERE s
 const sentRunIdByPrefix = db.prepare(`
   SELECT run_id FROM events
   WHERE status = 'sent' AND substr(run_id, 1, length(?)) = ? AND lower(session_key) = ? LIMIT 1`);
-const sentByKey = db.prepare(`
-  SELECT id FROM events
-  WHERE status = 'sent' AND lower(session_key) = ? AND sent_at BETWEEN ? AND ?`);
 const overdueRows = db.prepare(`
   SELECT id, session_key FROM events WHERE status = 'sent' AND sent_at < ?`);
 const requeueRows = db.prepare(`
-  UPDATE events SET status = 'pending', due_at = ?
+  UPDATE events SET status = 'pending', due_at = ?, last_error = ?
   WHERE status = 'sent' AND id IN (SELECT value FROM json_each(?))
   RETURNING session_key`);
+const deferSession = db.prepare(`
+  UPDATE events SET due_at = max(due_at, ?) WHERE status = 'pending' AND session_key = ?`);
 const refusedRows = db.prepare(`
   UPDATE events SET status = 'pending', due_at = :now, last_error = :error, refused_at = :now
   WHERE status = 'sent' AND id IN (SELECT value FROM json_each(:ids))
@@ -1853,12 +1859,17 @@ async function forwardToOpenClaw(message, sourceName, sessionKey) {
       Authorization: `Bearer ${OPENCLAW_HOOKS_TOKEN}`,
     },
     body: hookPayload,
-    signal: AbortSignal.timeout(10_000),
+    // The gateway holds its reply for up to 15 s while it admits the run.
+    signal: AbortSignal.timeout(30_000),
   });
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`OpenClaw hooks returned ${response.status}: ${text}`);
+    let runId;
+    try {
+      ({ runId } = JSON.parse(text));
+    } catch {}
+    throw Object.assign(new Error(`OpenClaw hooks returned ${response.status}: ${text}`), { status: response.status, runId });
   }
   return JSON.parse(text).runId;
 }
@@ -2051,8 +2062,11 @@ function fail(rows, error) {
 
 /** Put a turn's events back in the queue without counting an attempt */
 function requeueBusy(rows, reason) {
-  const requeued = requeueRows.all(Date.now() + BUSY_RETRY_MS, idList(rows));
+  const until = Date.now() + BUSY_RETRY_MS;
+  const requeued = requeueRows.all(until, reason, idList(rows));
   if (requeued.length === 0) return;
+  // Events beyond this batch would otherwise keep the session due, and it would be sent again at once.
+  deferSession.run(until, requeued[0].session_key);
   logInfo(`Session ${requeued[0].session_key} busy (${reason}); ${requeued.length} event(s) requeued`);
 }
 
@@ -2062,6 +2076,7 @@ function requeueBusy(rows, reason) {
 function accountFailure(summary) {
   if (!summary) return null;
   const attempts = summary.replace(/^All models failed \(\d+\):\s*/, "").split(" | ");
+  if (summary.length >= SUMMARY_MAX_CHARS - 1 && attempts.length > 1) attempts.pop();
   const kinds = attempts.map((text) => ACCOUNT_FAILURES.find(([, pattern]) => pattern.test(text))?.[0]);
   return kinds.every(Boolean) ? kinds[0] : null;
 }
@@ -2254,8 +2269,20 @@ async function dispatch() {
       logInfo(`Sent ${rows.length} ${source.name} event(s) to ${sessionKey} (run ${runId})${testing ? " to test the account" : ""}`);
       if (testing) setBreaker({ probe_run_id: runId });
     } catch (err) {
-      if (claimed()) retestLater(`could not be sent: ${err.message}`);
-      fail(rows, err.message);
+      if (err.status === 502 && err.runId) {
+        // The run failed before it started; its completion line says why.
+        setRunId.run(err.runId, idList(rows));
+        if (claimed()) setBreaker({ probe_run_id: err.runId });
+      } else if (err.status === 409 || err.status === 503) {
+        // 409: the session changed under the run; 503: the run was not admitted in time.
+        if (claimed()) clearProbe();
+        requeueBusy(rows, err.message);
+        // The gateway is full for every session, and each further send would wait 15 s to hear so.
+        if (err.status === 503) return;
+      } else {
+        if (claimed()) retestLater(`could not be sent: ${err.message}`);
+        fail(rows, err.message);
+      }
     }
     if (probe) return;
   }
@@ -2327,46 +2354,42 @@ function handleLogLine(line) {
   setLogStream("up");
   if (record.type !== "log" || record.subsystem !== "gateway/hooks") return;
 
-  // The message joins all of the call's arguments, so it carries their fields too.
-  const text = record.message;
+  // A run the gateway accepted ends with one of these, unless the gateway dies first.
+  if (!record.message.startsWith("hook agent run completed ")) return;
   const fields = JSON.parse(record.raw)["1"];
   // The gateway's log redaction sometimes cuts a run id short and ends it with "***".
   const prefix = fields.runId?.endsWith("***") ? fields.runId.slice(0, -3) : null;
-  const sessionKey = fields.sessionKey?.toLowerCase() ?? null;
+  const sessionKey = fields.logicalSessionKey?.toLowerCase() ?? null;
   const runId = (prefix ? sentRunIdByPrefix.get(prefix, prefix, sessionKey)?.run_id : fields.runId) ?? null;
   const probe = runId != null && breaker.state === "half_open" && runId === breaker.probe_run_id;
-  if (text.includes("hook agent run completed without announcement")) {
+  // The gateway reports this one after the model has finished, when the turn ended without a visible reply.
+  const unsaved = fields.summary?.startsWith("CLI session continuity could not be saved: ");
+  if (fields.status === "ok" || unsaved) {
     const done = markDone.all(runId);
     if (done.length > 0) {
       lastCompletedSentAt = Math.max(lastCompletedSentAt, ...done.map((row) => row.sent_at ?? 0));
       logInfo(`Turn for ${done[0].session_key} done (run ${runId})`);
     }
     if (probe) closeBreaker("a test turn completed");
-  } else if (text.includes("hook agent run returned non-ok status")) {
-    const rows = sentByRun.all(runId);
-    const kind = text.includes(CAPACITY_ERROR) ? null : accountFailure(fields.summary);
-    if (text.includes(CAPACITY_ERROR)) {
-      requeueBusy(rows, "gateway at capacity");
-      if (probe) clearProbe();
-    } else if (kind) {
-      refused(rows, kind, fields.summary, runId);
-    } else {
-      if (probe) closeBreaker("a test turn got through and failed on its own");
-      fail(rows, fields.summary ?? fields.status);
+    return;
+  }
+  const rows = sentByRun.all(runId);
+  const summary = fields.summary ?? fields.status;
+  const busy = BUSY_ERRORS.find(([, pattern]) => pattern.test(summary))?.[0];
+  const kind = accountFailure(fields.summary);
+  if (busy) {
+    requeueBusy(rows, busy);
+    if (probe) clearProbe();
+  } else if (kind) {
+    refused(rows, kind, fields.summary, runId);
+  } else {
+    if (probe) {
+      if (summary.includes("OPENCLAW_RESTART_ABORT")) clearProbe();
+      else if (!fields.sessionKey) retestLater("never started");
+      else closeBreaker("a test turn got through and failed on its own");
     }
-  } else if (text.includes("hook agent failed: ")) {
-    // Names the session but not the run, so only our sends just before it can be the one refused.
-    const key = text.match(/Session "agent:[^:"]+:([^"]+)"/)?.[1];
-    if (!key) return;
-    const at = Date.parse(record.time);
-    const rows = sentByKey.all(key.toLowerCase(), at - 65_000, at + 5_000);
-    const busy = text.includes("while starting work. Retry.");
-    if (rows.length > 0 && breaker.state === "half_open" && key.toLowerCase() === breaker.probe_session) {
-      if (busy) clearProbe();
-      else retestLater("never started");
-    }
-    if (busy) requeueBusy(rows, "session claimed");
-    else fail(rows, text.slice(text.indexOf("hook agent failed: ")));
+    // A restart that cut the turn off counts too: the turn may be what restarted the gateway.
+    fail(rows, summary);
   }
 }
 
