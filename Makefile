@@ -16,7 +16,7 @@ playbook_file_maybe = playbooks/$(playbook).yml
 override playbook_file = $(or $(wildcard $(playbook_file_maybe)),$(error could not find playbook file $(playbook_file_maybe)))
 
 vault_files ?= $(shell find playbooks kubernetes -type f -path '*vault*' -not -path 'playbooks/collections/*' -not -path 'playbooks/roles/galaxy/*')
-vault_flag = --vault-id=.vault_pass
+vault_flag = --vault-id=tools/ansible_password.sh
 base ?= HEAD
 
 ansible_default_flags = --inventory=$(inventory_file) $(vault_flag)

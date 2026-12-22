@@ -311,7 +311,7 @@
       and put the output in place of proxmox_api_token_secret:
       ssh root@{{ inventory_hostname }} pveum user token add {{ proxmox_api_user }}
       {{ proxmox_api_token_id }} --privsep 1 --output-format=json | jq -j .value |
-      ansible-vault encrypt_string --vault-id=.vault_pass --stdin-name proxmox_api_token_secret
+      ansible-vault encrypt_string --vault-id=tools/ansible_password.sh --stdin-name proxmox_api_token_secret
     quiet: yes
 
 - name: read roles
