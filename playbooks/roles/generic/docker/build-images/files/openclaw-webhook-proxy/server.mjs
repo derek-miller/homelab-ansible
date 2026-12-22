@@ -132,7 +132,7 @@ const MAX_NOTE_CHARS = 4000;
 const BUSY_ERRORS = [
   ["gateway at capacity", /Too many CLI live sessions|Host memory is too low for another CLI live session/],
   ["gateway starting", /has not completed startup inspection/],
-  ["session changed", /session placement owner changed|changed while starting work\. Retry\./],
+  ["session changed", /changed while starting work\. Retry\./],
 ];
 // The gateway cuts a summary off here.
 const SUMMARY_MAX_CHARS = 500;
@@ -2362,7 +2362,9 @@ function handleLogLine(line) {
   const sessionKey = fields.logicalSessionKey?.toLowerCase() ?? null;
   const runId = (prefix ? sentRunIdByPrefix.get(prefix, prefix, sessionKey)?.run_id : fields.runId) ?? null;
   const probe = runId != null && breaker.state === "half_open" && runId === breaker.probe_run_id;
-  if (fields.status === "ok") {
+  // The gateway reports this one after the model has finished, when the turn ended without a visible reply.
+  const unsaved = fields.summary?.startsWith("CLI session continuity could not be saved: ");
+  if (fields.status === "ok" || unsaved) {
     const done = markDone.all(runId);
     if (done.length > 0) {
       lastCompletedSentAt = Math.max(lastCompletedSentAt, ...done.map((row) => row.sent_at ?? 0));
