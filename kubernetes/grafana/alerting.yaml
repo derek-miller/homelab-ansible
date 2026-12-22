@@ -1572,6 +1572,51 @@ data:
                 description: A delivery went over webhook-body-limit (413) or webhook-in-flight (429). GitHub does not retry, so raise the limit if the sender was real and redeliver from the hook's Recent Deliveries; see Rate limits in RUNBOOK.md
                 summary: 'Traefik refused {{ $values.A.Value }} webhook deliveries on {{ $labels.RouterName }}'
               isPaused: false
+            - uid: webhook-turns-not-finishing
+              title: Webhook Turns Not Finishing
+              condition: B
+              data:
+                - refId: A
+                  relativeTimeRange:
+                    from: 4500
+                    to: 0
+                  datasourceUid: victorialogs
+                  model:
+                    editorMode: code
+                    expr: '_time:75m {kubernetes.container_name="openclaw-webhook-proxy",kubernetes.pod_namespace="webhooks"} ("event(s) to" or "Turn for" or "requeued") | stats count() if ("Sent") sent, count() if ("Turn for" or "requeued") ended, count() if (_time:30m ("Turn for" or "requeued") -"no completion line") finished | filter finished:=0 | math sent - ended as value | fields value'
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    queryType: stats
+                    refId: A
+                - refId: B
+                  relativeTimeRange:
+                    from: 4500
+                    to: 0
+                  datasourceUid: __expr__
+                  model:
+                    conditions:
+                        - evaluator:
+                            params:
+                                - 1
+                            type: gt
+                          operator:
+                            type: and
+                          query:
+                            params: []
+                    expression: A
+                    intervalMs: 1000
+                    maxDataPoints: 43200
+                    refId: B
+                    type: threshold
+              noDataState: OK
+              execErrState: Error
+              for: 15m
+              labels:
+                severity: warning
+              annotations:
+                description: The proxy sent events to OpenClaw on rackmini1 and has seen no turn end for 30 minutes, so new events wait behind them for up to 65 minutes. Check that the gateway is up there with `openclaw gateway status`. If it is, an update may have changed the "hook agent run completed" log line the proxy reads; compare `openclaw logs` with handleLogLine in the proxy's server.mjs.
+                summary: 'OpenClaw has {{ $values.A.Value }} webhook turns open and none are finishing'
+              isPaused: false
             - uid: edge-acme-renewal-failed
               title: TLS Certificate Renewal Failed
               condition: B
