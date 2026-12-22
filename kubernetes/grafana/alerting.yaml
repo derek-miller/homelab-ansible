@@ -1578,19 +1578,19 @@ data:
               data:
                 - refId: A
                   relativeTimeRange:
-                    from: 4500
+                    from: 86400
                     to: 0
                   datasourceUid: victorialogs
                   model:
                     editorMode: code
-                    expr: '_time:75m {kubernetes.container_name="openclaw-webhook-proxy",kubernetes.pod_namespace="webhooks"} ("event(s) to" or "Turn for" or "requeued") | stats count() if ("Sent") sent, count() if ("Turn for" or "requeued") ended, count() if (_time:30m ("Turn for" or "requeued") -"no completion line") finished | filter finished:=0 | math sent - ended as value | fields value'
+                    expr: '_time:1d {kubernetes.container_name="openclaw-webhook-proxy",kubernetes.pod_namespace="webhooks"} ("event(s) to" or "Turn for" or "requeued") | extract_regexp "(event.s. to|Turn for|Session) (?P<session>[^ ]+)" from _msg | stats by (session) row_max(_time, _msg) last, count() if (_time:30m ("Turn for" or "requeued") -"no completion line") finished | stats sum(finished) finished, count() if (last:"Sent") value | filter finished:=0 | fields value'
                     intervalMs: 1000
                     maxDataPoints: 43200
                     queryType: stats
                     refId: A
                 - refId: B
                   relativeTimeRange:
-                    from: 4500
+                    from: 86400
                     to: 0
                   datasourceUid: __expr__
                   model:
@@ -1610,7 +1610,7 @@ data:
                     type: threshold
               noDataState: OK
               execErrState: Error
-              for: 15m
+              for: 20m
               labels:
                 severity: warning
               annotations:
