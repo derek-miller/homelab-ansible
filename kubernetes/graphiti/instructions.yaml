@@ -82,7 +82,7 @@ data:
         rankings = [list(dict.fromkeys(uuid for fact in result["facts"] for uuid in fact["episodes"]))]
         client = await server.graphiti_service.get_client()
         # The filters are for facts, so a filtered search returns only its facts' own notes.
-        if not any(filters.values()):
+        if query.strip() and not any(filters.values()):
             groups = server.coerce_group_ids(group_ids) or [server.config.graphiti.group_id]
             matches = await episode_fulltext_search(client.driver, query, SearchFilters(), groups, limit=10)
             rankings.append([note.uuid for note in matches])
