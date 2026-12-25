@@ -148,8 +148,10 @@ A suite backs up with a k8up `Schedule` in `kubernetes/<namespace>/backup.yaml`,
 Graphiti's Neo4j, in `graphiti`, is backed up the same way, but its Community edition can't copy a running database, so its command has APOC export the whole graph as Cypher, `graph.cypher`, and prints a tar of that file. A restore leaves `graph.cypher` on the claim beside an empty database, which Neo4j creates as it starts, with the password in the Secret `neo4j`, and Graphiti makes its indexes again as it starts. Put the graph back by replaying the file, once only, since a second run adds every node again:
 
 ```bash
-sudo kubectl -n graphiti exec neo4j-0 -- sh -c 'cypher-shell -u neo4j -p "$DB_PASSWORD" -f /data/graph.cypher'
+sudo kubectl -n graphiti exec neo4j-0 -- sh -c 'awk "{print} /^CREATE \(/ && ++n % 10 == 0 {print \":commit\nCALL db.clearQueryCaches();\n:begin\"}" /data/graph.cypher | cypher-shell -u neo4j -p "$DB_PASSWORD"'
 ```
+
+The `awk` commits every ten statements and empties Neo4j's query cache. Without it the replay stops with `Java heap space`: each statement carries its data as text, so Neo4j caches every one as a new query until its 1 GB heap is full. What was committed stays if the replay stops part-way, so start again from an empty database.
 
 Graphiti's LLM is `claude-proxy`, which runs Claude Code with Haiku for each request, signed in to Derek's Claude subscription with a token from `claude setup-token` in the Secret `claude-proxy` in `kubernetes/graphiti/graphiti.vault.yaml`, so saves draw on the same usage limits as Derek's own sessions. The gardener shares the token. The token lasts a year; once it expires, saves and the gardener's runs fail and claude-proxy logs a 502 for each request. Run `claude setup-token` again, put the new token in `token`, set `CLAUDE_TOKEN_EXPIRES` in `kubernetes/graphiti/gardener.yaml` a year ahead, and deploy.
 
