@@ -238,7 +238,7 @@ data:
 
 
     async def cleanup_list(kind: Literal["duplicates", "outdated_notes", "topics"]) -> dict[str, Any]:
-        """List what may need cleaning up, the most used first. Each item has a key. Settle every item: act
+        """List what may need cleaning up. Each item has a key. Settle every item: act
         on it, or pass its key to mark_reviewed so that it isn't listed again. Then call this again for
         the next items.
 
@@ -260,7 +260,7 @@ data:
             items = [{"key": key, "entities": [by_uuid[uuid] for uuid in key.split()]} for key in listed]
             return {"left": len(keys) - len(items), "items": items}
         if kind == "outdated_notes":
-                items = await run_query(
+            items = await run_query(
                 "MATCH ()-[r:RELATES_TO]->() UNWIND r.episodes AS key "
                 "WITH key, count(*) AS facts, collect(CASE WHEN r.invalid_at IS NOT NULL THEN r.fact END) AS outdated "
                 "WHERE size(outdated) > 0 AND size(outdated) >= facts * $share "
@@ -272,7 +272,7 @@ data:
                 share=OUTDATED_SHARE,
             )
         else:
-                items = await run_query(
+            items = await run_query(
                 "MATCH (n:Entity)<-[:MENTIONS]-(e:Episodic) WHERE NOT (e)-[:REPLACED_BY]->() "
                 "WITH n, count(DISTINCT e) AS notes WHERE notes >= $notes "
                 "OPTIONAL MATCH (seen:Reviewed {key: n.uuid}) "
