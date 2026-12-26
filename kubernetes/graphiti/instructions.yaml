@@ -2,8 +2,8 @@
 # What Graphiti's MCP server tells every client that connects: rules.md. The server
 # takes that text only as a constant, so serve.py, which graphiti.yaml runs in place
 # of its main.py, puts it in before starting the server. serve.py also has
-# search_memory_facts return whole notes with the facts, adds merge_entities, for the
-# gardener in gardener.yaml alone, hides build_communities from every client, and
+# search_memory_facts return whole notes with the facts, adds the cleanup tools, for
+# the gardener in gardener.yaml alone, hides build_communities from every client, and
 # keeps each queued save in Neo4j, dated when it arrives, until it is processed.
 apiVersion: v1
 kind: ConfigMap
@@ -35,16 +35,19 @@ data:
     - Changed: save the new fact. Never true: delete_entity_edge, then save the right one. Fix wrong articles too.
     - Ask the user before delete_episode. Never call clear_graph.
   serve.py: |
+    import asyncio
     import inspect
+    import re
     import sys
     from contextvars import ContextVar
     from functools import wraps
     from pathlib import Path
-    from typing import Any
+    from typing import Any, Literal
     from uuid import uuid4
 
     sys.path.insert(0, "/app/mcp/src")
     import graphiti_mcp_server as server
+    import numpy as np
     from graphiti_core.edges import EntityEdge, EpisodicEdge
     from graphiti_core.nodes import EntityNode, EpisodeType, EpisodicNode
     from graphiti_core.search.search_filters import SearchFilters
@@ -74,6 +77,17 @@ data:
         facts: list[dict[str, Any]]
 
 
+    async def replace_retired(driver, uuids):
+        """Puts the note that replaced it in place of each retired note."""
+        records, _, _ = await driver.execute_query(
+            "MATCH (old:Episodic)-[:REPLACED_BY*]->(new:Episodic) "
+            "WHERE old.uuid IN $uuids AND NOT (new)-[:REPLACED_BY]->() RETURN old.uuid AS old, new.uuid AS new",
+            params={"uuids": uuids},
+        )
+        newest = {record["old"]: record["new"] for record in records}
+        return list(dict.fromkeys(newest.get(uuid, uuid) for uuid in uuids))
+
+
     @wraps(SEARCH_FACTS)
     async def search_memory_facts(query, group_ids=None, max_facts=10, **filters):
         result = await SEARCH_FACTS(query, group_ids, max_facts, **filters)
@@ -86,6 +100,7 @@ data:
             groups = server.coerce_group_ids(group_ids) or [server.config.graphiti.group_id]
             matches = await episode_fulltext_search(client.driver, query, SearchFilters(), groups, limit=10)
             rankings.append([note.uuid for note in matches])
+        rankings = [await replace_retired(client.driver, ranking) for ranking in rankings]
         best = rrf(rankings)[0][:NOTES]
         notes = {note.uuid: note for note in await EpisodicNode.get_by_uuids(client.driver, best)}
         return FactsAndNotes(
@@ -116,22 +131,25 @@ data:
     server.mcp.remove_tool("search_memory_facts")
     server.mcp.tool()(search_memory_facts)
 
-    # Only the gardener, oauth2-proxy's htpasswd user of that name, sees or may call merge_entities.
+    # Only the gardener, oauth2-proxy's htpasswd user of that name, sees or may call the cleanup tools.
     # oauth2-proxy replaces any X-Forwarded-User a client sends, and only it can reach this pod.
-    MERGE = "merge_entities"
     GARDENER = "gardener"
     # build_communities holds the server past its liveness probe, which restarts it. No search tool
     # reads communities.
     COMMUNITIES = "build_communities"
 
 
-    async def merge_entities(keep_uuid: str, duplicate_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
+    async def merge_entities(
+        keep_uuid: str, keep_name: str, duplicate_uuid: str, duplicate_name: str
+    ) -> server.SuccessResponse | server.ErrorResponse:
         """Merge a duplicate entity into the entity to keep. The duplicate's facts and episode
         mentions move to the kept entity, then the duplicate is deleted. This can't be undone.
 
         Args:
             keep_uuid: UUID of the entity to keep
+            keep_name: Its name, to confirm the UUID
             duplicate_uuid: UUID of the duplicate entity, which is deleted
+            duplicate_name: Its name, to confirm the UUID
         """
         try:
             client = await server.graphiti_service.get_client()
@@ -140,6 +158,10 @@ data:
             duplicate = await EntityNode.get_by_uuid(driver, duplicate_uuid)
             if keep.uuid == duplicate.uuid:
                 return server.ErrorResponse(error="keep_uuid and duplicate_uuid are the same entity")
+            if (keep.name, duplicate.name) != (keep_name, duplicate_name):
+                return server.ErrorResponse(
+                    error=f"Those UUIDs are '{keep.name}' and '{duplicate.name}', not the names given"
+                )
             edges = await EntityEdge.get_by_node_uuid(driver, duplicate.uuid)
             for edge in edges:
                 await edge.load_fact_embedding(driver)
@@ -167,10 +189,165 @@ data:
             return server.ErrorResponse(error=f"Error merging entities: {e}")
 
 
+    # What cleanup_list picks. Similar names are often different things, so the gardener judges each pick.
+    SIMILAR = 0.86
+    OUTDATED_SHARE = 0.2
+    TOPIC_NOTES = 12
+    # What the gardener has judged is kept as a Reviewed node and not picked again, except a note once
+    # more of its facts are outdated, and a topic once it has this many more notes.
+    TOPIC_GROWTH = 8
+
+
+    async def run_query(query, **params):
+        client = await server.graphiti_service.get_client()
+        driver = server._driver_for_group(client, server.config.graphiti.group_id)
+        records, _, _ = await driver.execute_query(query, params=params)
+        return [record.data() for record in records]
+
+
+    async def named_entities():
+        """Reads the entities a page at a time, since reading them all at once holds the server past its
+        liveness probe."""
+        entities, vectors, last = [], [], ""
+        while page := await run_query(
+            "MATCH (n:Entity) WHERE n.uuid > $last AND n.name_embedding IS NOT NULL WITH n ORDER BY n.uuid LIMIT 250 "
+            "RETURN n.uuid AS uuid, n.name AS name, n.name_embedding AS embedding, "
+            "COUNT { (n)-[:RELATES_TO]-() } AS facts",
+            last=last,
+        ):
+            vectors.append(np.array([entity.pop("embedding") for entity in page], dtype=np.float32))
+            entities += page
+            last = page[-1]["uuid"]
+        return entities, np.concatenate(vectors)
+
+
+    def similar_names(entities, vectors, reviewed):
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+        # Names whose numbers differ are different models, versions or tickets.
+        numbers = [re.findall(r"\d+", entity["name"]) for entity in entities]
+        pairs = []
+        for start in range(0, len(entities), 1000):
+            rows, columns = np.where(vectors[start : start + 1000] @ vectors.T >= SIMILAR)
+            for a, b in zip((rows + start).tolist(), columns.tolist()):
+                if a < b and numbers[a] == numbers[b]:
+                    pair = sorted((entities[a], entities[b]), key=lambda entity: entity["uuid"])
+                    key = " ".join(entity["uuid"] for entity in pair)
+                    if key not in reviewed:
+                        pairs.append((min(entity["facts"] for entity in pair), key))
+        return [key for _, key in sorted(pairs, reverse=True)]
+
+
+    async def cleanup_list(kind: Literal["duplicates", "outdated_notes", "topics"]) -> dict[str, Any]:
+        """List what may need cleaning up, the most used first. Each item has a key. Settle every item: act
+        on it, or pass its key to mark_reviewed so that it isn't listed again. Then call this again for
+        the next items.
+
+        Args:
+            kind: "duplicates" for pairs of entities with similar names, which are often different things;
+                "outdated_notes" for saved notes with facts that are no longer true; "topics" for
+                entities that many notes mention, which may deserve an article
+        """
+        if kind == "duplicates":
+            reviewed = {row["key"] for row in await run_query("MATCH (r:Reviewed) RETURN r.key AS key")}
+            keys = await asyncio.to_thread(similar_names, *await named_entities(), reviewed)
+            listed = keys[:40]
+            details = await run_query(
+                "MATCH (n:Entity) WHERE n.uuid IN $uuids RETURN n.uuid AS uuid, n.name AS name, "
+                "left(n.summary, 250) AS summary, COUNT { (n)-[:RELATES_TO]-() } AS facts",
+                uuids=[uuid for key in listed for uuid in key.split()],
+            )
+            by_uuid = {entity["uuid"]: entity for entity in details}
+            items = [{"key": key, "entities": [by_uuid[uuid] for uuid in key.split()]} for key in listed]
+            return {"left": len(keys) - len(items), "items": items}
+        if kind == "outdated_notes":
+                items = await run_query(
+                "MATCH ()-[r:RELATES_TO]->() UNWIND r.episodes AS key "
+                "WITH key, count(*) AS facts, collect(CASE WHEN r.invalid_at IS NOT NULL THEN r.fact END) AS outdated "
+                "WHERE size(outdated) > 0 AND size(outdated) >= facts * $share "
+                "MATCH (e:Episodic {uuid: key}) WHERE NOT (e)-[:REPLACED_BY]->() "
+                "OPTIONAL MATCH (seen:Reviewed {key: key}) "
+                "WITH e, facts, outdated, seen WHERE seen IS NULL OR size(outdated) > seen.size "
+                "RETURN e.uuid AS key, e.name AS name, toString(e.valid_at) AS date, e.content AS content, facts, outdated "
+                "ORDER BY 1.0 * size(outdated) / facts DESC, key",
+                share=OUTDATED_SHARE,
+            )
+        else:
+                items = await run_query(
+                "MATCH (n:Entity)<-[:MENTIONS]-(e:Episodic) WHERE NOT (e)-[:REPLACED_BY]->() "
+                "WITH n, count(DISTINCT e) AS notes WHERE notes >= $notes "
+                "OPTIONAL MATCH (seen:Reviewed {key: n.uuid}) "
+                "WITH n, notes, seen WHERE seen IS NULL OR notes >= seen.size + $growth "
+                "RETURN n.uuid AS key, n.name AS name, left(n.summary, 250) AS summary, notes ORDER BY notes DESC, key",
+                notes=TOPIC_NOTES,
+                growth=TOPIC_GROWTH,
+            )
+        return {"left": max(len(items) - 15, 0), "items": items[:15]}
+
+
+    async def topic_notes(entity_uuid: str, skip: int = 0) -> dict[str, Any]:
+        """Return the saved notes that mention an entity, whole, newest first, ten at a time.
+
+        Args:
+            entity_uuid: UUID of the entity, which is a topic's key in cleanup_list
+            skip: How many notes to skip, to read the next ten
+        """
+        notes = await run_query(
+            "MATCH (:Entity {uuid: $uuid})<-[:MENTIONS]-(e:Episodic) WHERE NOT (e)-[:REPLACED_BY]->() "
+            "WITH DISTINCT e ORDER BY e.valid_at DESC, e.uuid SKIP $skip LIMIT 10 "
+            "RETURN e.uuid AS uuid, e.name AS name, e.content AS content, "
+            "e.source_description AS source, toString(e.valid_at) AS date",
+            uuid=entity_uuid,
+            skip=skip,
+        )
+        return {"notes": notes}
+
+
+    async def mark_reviewed(keys: list[str]) -> server.SuccessResponse:
+        """Keep items from cleanup_list off the list, once you have judged that they need no change or
+        have written their article. A note or topic returns when enough about it changes.
+
+        Args:
+            keys: The items' keys, exactly as cleanup_list gave them
+        """
+        await run_query(
+            "UNWIND $keys AS key "
+            "CALL (key) { MATCH ()-[r:RELATES_TO]->() WHERE key IN r.episodes RETURN count(r.invalid_at) AS outdated } "
+            "CALL (key) { OPTIONAL MATCH (:Entity {uuid: key})<-[:MENTIONS]-(e:Episodic) "
+            "WHERE NOT (e)-[:REPLACED_BY]->() RETURN count(DISTINCT e) AS notes } "
+            "MERGE (seen:Reviewed {key: key}) SET seen.size = outdated + notes, seen.at = datetime()",
+            keys=keys,
+        )
+        return server.SuccessResponse(message=f"Marked {len(keys)} reviewed")
+
+
+    async def retire_note(old_uuid: str, new_uuid: str) -> server.SuccessResponse | server.ErrorResponse:
+        """Retire a saved note that a newer note replaces. Searches then return the newer note in its
+        place. The old note and its facts are kept.
+
+        Args:
+            old_uuid: UUID of the note to retire
+            new_uuid: UUID of the newer note that replaces it
+        """
+        retired = await run_query(
+            "MATCH (old:Episodic {uuid: $old}), (new:Episodic {uuid: $new}) "
+            "WHERE old <> new AND (old.valid_at < new.valid_at OR old.created_at < new.created_at) "
+            "AND NOT (old)-[:REPLACED_BY]->() AND NOT (new)-[:REPLACED_BY]->() "
+            "CREATE (old)-[:REPLACED_BY {at: datetime()}]->(new) RETURN old.name AS old, new.name AS new",
+            old=old_uuid,
+            new=new_uuid,
+        )
+        if not retired:
+            return server.ErrorResponse(error="Both must be saved notes, neither retired yet, and the new one later")
+        return server.SuccessResponse(message=f"Retired '{retired[0]['old']}', replaced by '{retired[0]['new']}'")
+
+
+    CLEANUP_TOOLS = (merge_entities, cleanup_list, topic_notes, mark_reviewed, retire_note)
+
+
     async def hide_tools(ctx, call_next):
         hidden = {COMMUNITIES}
         if ctx.request is None or ctx.request.headers.get("x-forwarded-user") != GARDENER:
-            hidden.add(MERGE)
+            hidden.update(tool.__name__ for tool in CLEANUP_TOOLS)
         name = (ctx.params or {}).get("name")
         if ctx.method == "tools/call" and name in hidden:
             return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")], is_error=True)
@@ -283,7 +460,8 @@ data:
     QueueService.add_episode = add_episode_kept
     QueueService.add_episode_task = add_episode_task_kept
     QueueService.initialize = initialize_and_requeue
-    server.mcp.tool()(merge_entities)
+    for tool in CLEANUP_TOOLS:
+        server.mcp.tool()(tool)
     server.mcp.middleware.append(hide_tools)
 
     if __name__ == "__main__":
