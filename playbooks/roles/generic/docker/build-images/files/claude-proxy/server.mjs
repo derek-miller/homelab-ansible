@@ -10,6 +10,12 @@ const MODEL = process.env.CLAUDE_MODEL ?? "haiku";
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 2);
 const TIMEOUT_MS = Number(process.env.TIMEOUT_SECONDS ?? 300) * 1000;
 const MAX_BODY = 8 * 1024 * 1024;
+const USAGE_POLICY = "https://www.anthropic.com/legal/aup";
+const REFUSAL = /anthropic\.com\/legal\/aup|safeguards flagged/i;
+// Graphiti's serve.py drops a save whose error has this type.
+const REFUSED = "usage_policy_refusal";
+const NO_RETRY = { "x-should-retry": "false" };
+const RETRY = { "x-should-retry": "true" };
 
 if (!process.env.API_KEY) {
   console.error("API_KEY is not set");
@@ -66,7 +72,8 @@ function runClaude({ system, prompt, schema }) {
       try {
         resolve(JSON.parse(out));
       } catch {
-        reject(new Error(signal ? `claude was stopped by ${signal}` : `claude exited ${code}: ${err.trim().slice(-300)}`));
+        if (child.killed) reject(Object.assign(new Error(`claude ran past ${TIMEOUT_MS / 1000} s`), { status: 504 }));
+        else reject(new Error(signal ? `claude was stopped by ${signal}` : `claude exited ${code}: ${err.trim().slice(-300)}`));
       }
     });
     child.stdin.end(prompt);
@@ -88,9 +95,23 @@ async function complete(body) {
     release();
   }
 
-  if (result.is_error || (schema && result.structured_output === undefined)) {
-    const message = String(result.result || "Claude returned no structured output").slice(0, 300);
-    return [result.api_error_status === 429 ? 429 : 502, { error: { message, type: "claude_error" } }];
+  if (result.is_error || (schema && result.structured_output == null)) {
+    const reply = String(result.result ?? "");
+    const api = result.api_error_status;
+    // Graphiti's queue, graphiti-core and the OpenAI SDK each resend a 429 or 5xx, up to 48 calls for one
+    // failing request. x-should-retry sets what the SDK alone does: it resends a 429, and a reply without
+    // the structured output, which often succeeds sent again. A refusal would only be flagged again, and an
+    // API 4xx such as an expired token fails the same way, so those are 400s that nothing resends. Only the
+    // CLI's own error text counts as a refusal: the model's reply can quote a note that mentions one.
+    if (result.stop_reason === "refusal" || (result.is_error && REFUSAL.test(reply))) {
+      return [400, failure(`Claude refused this under its usage policy (${USAGE_POLICY}): ${reply}`, REFUSED), NO_RETRY];
+    }
+    if (!result.is_error || result.subtype === "error_max_structured_output_retries") {
+      return [400, failure(`Claude returned no structured output${reply && `: ${reply}`}`), RETRY];
+    }
+    if (api === 429) return [429, failure(reply || "Claude is rate limited")];
+    if (api >= 400 && api < 500) return [400, failure(reply || `Claude API error ${api}`), NO_RETRY];
+    return [502, failure(reply || "Claude returned an error"), NO_RETRY];
   }
   const usage = result.usage ?? {};
   const input = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
@@ -114,8 +135,12 @@ async function complete(body) {
   ];
 }
 
-function send(res, status, body) {
-  res.writeHead(status, { "content-type": "application/json" });
+function failure(message, type = "claude_error") {
+  return { error: { message: message.slice(0, 300), type } };
+}
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
 }
 
@@ -140,12 +165,13 @@ const server = createServer(async (req, res) => {
 
   const started = Date.now();
   try {
-    const [status, reply] = await complete(body);
+    const [status, reply, headers] = await complete(body);
     console.log(`${status} in ${Date.now() - started} ms, ${reply.usage?.total_tokens ?? 0} tokens${status === 200 ? "" : `: ${reply.error.message}`}`);
-    send(res, status, reply);
+    send(res, status, reply, headers);
   } catch (error) {
-    console.log(`502 in ${Date.now() - started} ms: ${error.message}`);
-    send(res, 502, { error: { message: error.message, type: "claude_error" } });
+    const status = error.status ?? 502;
+    console.log(`${status} in ${Date.now() - started} ms: ${error.message}`);
+    send(res, status, { error: { message: error.message, type: "claude_error" } }, NO_RETRY);
   }
 });
 
