@@ -67,12 +67,13 @@ requirements_locks := $(patsubst ./%.in,%.txt,$(shell find . \( -path './.*' -o 
 install: $(requirements_locks)
 	pip-sync -i $(PIP_INDEX_URL)
 
+# --no-deps: resolving dependencies would contact galaxy.ansible.com.
 .PHONY: galaxy-install
 galaxy-install: playbooks/roles/requirements.yml playbooks/collections/requirements.yml
 	rm -rf playbooks/roles/galaxy playbooks/collections/ansible_collections
 	mkdir -p playbooks/roles/galaxy
 	ansible-galaxy role install --force -r playbooks/roles/requirements.yml --roles-path playbooks/roles/
-	ansible-galaxy collection install --force -r playbooks/collections/requirements.yml --collections-path playbooks/collections/
+	ansible-galaxy collection install --force --no-deps -r playbooks/collections/requirements.yml --collections-path playbooks/collections/
 
 upgrade = $(or $(UPGRADE),0)
 ifneq ($(upgrade),0)

@@ -65,13 +65,15 @@ To provision and pass ansible flags:
     make run tags=vnc  # shorthand for the above command
     make run hosts=raspi1  # shorthand for passing the --limit flag
 
-(Re)installing Ansible Galaxy roles
------------------------------------
+(Re)installing third-party roles
+--------------------------------
 
-To (re-)install Ansible Galaxy roles:
+To (re-)install them:
 
     make galaxy-install
 
-Each collection is pinned to a version in `playbooks/collections/requirements.yml`,
-and the Docker role to a commit in `playbooks/roles/requirements.yml`. Change the
-pin there to upgrade.
+Nothing comes from the Ansible Galaxy server. The Docker role and the Tailscale
+collection come from GitHub, pinned to a commit in `playbooks/roles/requirements.yml`
+and `playbooks/collections/requirements.yml`; change the pin there to upgrade. The
+`community.*` and `ansible.posix` collections come with the `ansible` package in
+`requirements.txt`.
