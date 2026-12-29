@@ -42,7 +42,7 @@ make vault-check        # Verify encryption (pre-commit hook)
 make -B requirements.txt              # Recompile Python deps
 make -B requirements.txt UPGRADE=1    # Upgrade unpinned packages
 make -B init install UPGRADE=1        # Upgrade every lock, the roles' too, and sync the venv
-make galaxy-install                   # Reinstall Galaxy roles/collections
+make galaxy-install                   # Reinstall third-party roles from GitHub
 ```
 
 ## Conventions
