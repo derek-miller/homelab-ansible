@@ -99,8 +99,8 @@ async function complete(body) {
     const reply = String(result.result ?? "");
     const api = result.api_error_status;
     // Graphiti's queue, graphiti-core and the OpenAI SDK each resend a 429 or 5xx, up to 48 calls for one
-    // failing request. x-should-retry sets what the SDK alone does: it resends a 429, and a reply without
-    // the structured output, which often succeeds sent again. A refusal would only be flagged again, and an
+    // failing request. x-should-retry sets what the SDK alone does: it resends only a reply without the
+    // structured output, which often succeeds sent again. A refusal would only be flagged again, and an
     // API 4xx such as an expired token fails the same way, so those are 400s that nothing resends. Only the
     // CLI's own error text counts as a refusal: the model's reply can quote a note that mentions one.
     if (result.stop_reason === "refusal" || (result.is_error && REFUSAL.test(reply))) {
@@ -109,7 +109,7 @@ async function complete(body) {
     if (!result.is_error || result.subtype === "error_max_structured_output_retries") {
       return [400, failure(`Claude returned no structured output${reply && `: ${reply}`}`), RETRY];
     }
-    if (api === 429) return [429, failure(reply || "Claude is rate limited")];
+    if (api === 429) return [429, failure(reply || "Claude is rate limited"), NO_RETRY];
     if (api >= 400 && api < 500) return [400, failure(reply || `Claude API error ${api}`), NO_RETRY];
     return [502, failure(reply || "Claude returned an error"), NO_RETRY];
   }
