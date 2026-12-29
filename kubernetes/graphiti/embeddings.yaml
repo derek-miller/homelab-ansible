@@ -56,6 +56,9 @@ spec:
             - "2048"
             - --ubatch-size
             - "2048"
+            # One thread per core, the default, takes seconds when the node is busy.
+            - --threads
+            - "3"
           env:
             - name: LLAMA_CACHE
               value: /models

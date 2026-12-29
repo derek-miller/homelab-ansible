@@ -1,10 +1,6 @@
 ---
+# The ansible package bundles the community.* and ansible.posix collections.
 collections:
-  - name: community.general
-    version: 14.1.0
-  - name: community.proxmox
-    version: 2.1.0
-  - name: community.docker
-    version: 5.4.2
-  - name: artis3n.tailscale
-    version: 1.2.1
+  - name: https://github.com/artis3n/ansible-collection-tailscale.git
+    type: git
+    version: 6e54795d8a7a7ccf946de4f482a6b381548d4766  # 1.2.1
